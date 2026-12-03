@@ -32,6 +32,7 @@ const btnDefaultTrack = document.getElementById('btnDefaultTrack');
 const btnResetMusic = document.getElementById('btnResetMusic');
 const btnToggleBoxes = document.getElementById('btnToggleBoxes');
 const modeButtons = document.querySelectorAll('.mode-btn');
+const discoButtons = document.querySelectorAll('.disco-btn');
 
 const gestureBadge = document.getElementById('gestureBadge');
 const gestureSub = document.getElementById('gestureSub');
@@ -58,6 +59,7 @@ const effects = new EffectsRenderer();
 const recorder = new VideoRecorder();
 
 let viewMode = 'coding'; // 'portrait' | 'landscape' | 'coding'
+let discoStyle = 'party'; // 'party' | 'laser'
 let showBoxes = false;
 let isSeeking = false;
 let simulatedGesture = null;
@@ -221,6 +223,7 @@ function runLoop(nowMs) {
       segmenter,
       showBoxes,
       viewMode,
+      discoStyle,
     },
     dt,
     nowMs / 1000
@@ -239,6 +242,13 @@ btnToggleBoxes.addEventListener('click', toggleBoxes);
 
 modeButtons.forEach((btn) => {
   btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+});
+
+discoButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    discoStyle = btn.dataset.disco;
+    discoButtons.forEach((b) => b.classList.toggle('active', b.dataset.disco === discoStyle));
+  });
 });
 
 async function handleAudioFileChange(e) {

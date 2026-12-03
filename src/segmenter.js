@@ -17,6 +17,8 @@ export class PersonSegmenter {
     this.maskCtx = this.maskCanvas.getContext('2d');
     this.personCanvas = document.createElement('canvas');
     this.personCtx = this.personCanvas.getContext('2d');
+    this.auraCanvas = document.createElement('canvas');
+    this.auraCtx = this.auraCanvas.getContext('2d');
     this.imageData = null;
     this.hasMask = false;
   }
@@ -84,8 +86,9 @@ export class PersonSegmenter {
 
   /**
    * Draws only the segmented person (mirrored + cover-cropped) at 0.5x scale for low-end speed.
+   * Optional auraColor draws a glowing laser rim aura behind the person!
    */
-  drawPersonLayer(targetCtx, video, cw, ch, zoom, sx, sy) {
+  drawPersonLayer(targetCtx, video, cw, ch, zoom, sx, sy, options = {}) {
     if (!this.hasMask || !video || video.readyState < 2) return;
 
     const pw = Math.max(160, Math.floor(cw * 0.5));
@@ -104,6 +107,33 @@ export class PersonSegmenter {
     const dx = (pw - dw) * 0.5 + sx * 0.5;
     const dy = (ph - dh) * 0.5 + sy * 0.5;
 
+    // Optional laser aura around segmented person
+    if (options.auraColor) {
+      if (this.auraCanvas.width !== pw || this.auraCanvas.height !== ph) {
+        this.auraCanvas.width = pw;
+        this.auraCanvas.height = ph;
+      }
+      const aCtx = this.auraCtx;
+      aCtx.clearRect(0, 0, pw, ph);
+      aCtx.save();
+      aCtx.translate(pw, 0);
+      aCtx.scale(-1, 1);
+      aCtx.drawImage(this.maskCanvas, pw - dx - dw, dy, dw, dh);
+      aCtx.globalCompositeOperation = 'source-in';
+      aCtx.fillStyle = options.auraColor;
+      aCtx.fillRect(0, 0, pw, ph);
+      aCtx.restore();
+
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = 'screen';
+      targetCtx.globalAlpha = 0.65;
+      // Draw slightly offset/expanded passes for fast aura without shadowBlur
+      const off = 4;
+      targetCtx.drawImage(this.auraCanvas, -off, 0, cw + off * 2, ch);
+      targetCtx.drawImage(this.auraCanvas, 0, -off, cw, ch + off * 2);
+      targetCtx.restore();
+    }
+
     const pCtx = this.personCtx;
     pCtx.clearRect(0, 0, pw, ph);
 
@@ -116,6 +146,14 @@ export class PersonSegmenter {
     pCtx.globalCompositeOperation = 'source-in';
     pCtx.drawImage(video, pw - dx - dw, dy, dw, dh);
     pCtx.restore();
+
+    if (options.darkenPerson) {
+      pCtx.save();
+      pCtx.globalCompositeOperation = 'source-atop';
+      pCtx.fillStyle = `rgba(4, 6, 16, ${options.darkenPerson})`;
+      pCtx.fillRect(0, 0, pw, ph);
+      pCtx.restore();
+    }
 
     targetCtx.drawImage(this.personCanvas, 0, 0, cw, ch);
   }

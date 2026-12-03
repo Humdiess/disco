@@ -47,6 +47,7 @@ export class EffectsRenderer {
     this.nextBoltAt = 0;
 
     this.hearts = [];
+    this.heartSprites = this._buildHeartSprites();
     this.confetti = [];
     this.bokeh = [];
     this.likePulses = [];
@@ -144,25 +145,43 @@ export class EffectsRenderer {
     if (gesture === GESTURES.LOVE) {
       const hx = (1 - origin.x) * width;
       const hy = origin.y * height;
+      this._drawHeartAura(ctx, hx, hy, nowSec);
       this._spawnHearts(hx, hy, 3);
     }
     this._updateAndDrawHearts(ctx, dt);
 
     if (gesture === GESTURES.METAL) {
-      this._renderDiscoLayered(
-        ctx,
-        width,
-        height,
-        video,
-        segmenter,
-        dt,
-        nowSec,
-        energy,
-        spectrum?.bins,
-        zoom,
-        shakeX,
-        shakeY
-      );
+      if (state.discoStyle === 'laser') {
+        this._renderLaser3D(
+          ctx,
+          width,
+          height,
+          video,
+          segmenter,
+          dt,
+          nowSec,
+          energy,
+          spectrum?.bins,
+          zoom,
+          shakeX,
+          shakeY
+        );
+      } else {
+        this._renderDiscoLayered(
+          ctx,
+          width,
+          height,
+          video,
+          segmenter,
+          dt,
+          nowSec,
+          energy,
+          spectrum?.bins,
+          zoom,
+          shakeX,
+          shakeY
+        );
+      }
     } else {
       this._updateAndDrawConfetti(ctx, width, height, dt, false);
     }
@@ -300,88 +319,110 @@ export class EffectsRenderer {
     ctx.restore();
   }
 
-  /* ---------------- DISLIKE: RAIN + LIGHTNING ---------------- */
+  /* ---------------- DISLIKE: REALISTIC RAIN + CLOUD-GLOW LIGHTNING ---------------- */
   _renderStorm(ctx, width, height, dt, nowSec) {
     ctx.save();
-    ctx.fillStyle = 'rgba(10, 20, 42, 0.44)';
+    // Moody stormy atmosphere + ground mist gradient
+    ctx.fillStyle = 'rgba(10, 18, 34, 0.48)';
     ctx.fillRect(0, 0, width, height);
 
-    while (this.rainDrops.length < 95) {
+    const mistGrad = ctx.createLinearGradient(0, height * 0.65, 0, height);
+    mistGrad.addColorStop(0, 'rgba(140, 175, 215, 0)');
+    mistGrad.addColorStop(1, 'rgba(160, 195, 230, 0.24)');
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, height * 0.65, width, height * 0.35);
+
+    while (this.rainDrops.length < 115) {
+      const depth = Math.random(); // 0 = far, 1 = near
       this.rainDrops.push({
-        x: Math.random() * (width + 120) - 60,
+        x: Math.random() * (width + 140) - 70,
         y: Math.random() * height,
-        len: 18 + Math.random() * 26,
-        speed: 780 + Math.random() * 520,
-        alpha: 0.28 + Math.random() * 0.48,
-        thick: 1 + Math.random() * 1.4,
+        depth,
+        len: 12 + depth * 28,
+        speed: 520 + depth * 640,
+        alpha: 0.16 + depth * 0.48,
+        thick: 0.8 + depth * 1.4,
       });
     }
 
     ctx.lineCap = 'round';
     for (const d of this.rainDrops) {
-      d.x -= d.speed * 0.16 * dt;
+      d.x -= d.speed * 0.14 * dt;
       d.y += d.speed * dt;
 
       if (d.y > height) {
-        if (Math.random() < 0.25) {
+        if (d.depth > 0.45 && Math.random() < 0.35) {
           this.splashes.push({
             x: d.x,
-            y: height - 4 - Math.random() * 14,
-            r: 2,
-            alpha: 0.65,
+            y: height - 3 - Math.random() * 16,
+            r: 1.5,
+            alpha: 0.6,
           });
         }
         d.y = -d.len;
-        d.x = Math.random() * (width + 120);
+        d.x = Math.random() * (width + 140);
       }
 
-      ctx.strokeStyle = `rgba(175, 215, 255, ${d.alpha})`;
+      ctx.strokeStyle =
+        d.depth > 0.72
+          ? `rgba(215, 235, 255, ${d.alpha})`
+          : `rgba(155, 195, 235, ${d.alpha})`;
       ctx.lineWidth = d.thick;
       ctx.beginPath();
       ctx.moveTo(d.x, d.y);
-      ctx.lineTo(d.x + d.len * 0.16, d.y - d.len);
+      ctx.lineTo(d.x + d.len * 0.14, d.y - d.len);
       ctx.stroke();
     }
 
     for (let i = this.splashes.length - 1; i >= 0; i -= 1) {
       const s = this.splashes[i];
-      s.r += dt * 45;
-      s.alpha -= dt * 2.2;
+      s.r += dt * 42;
+      s.alpha -= dt * 2.4;
       if (s.alpha <= 0) {
         this.splashes.splice(i, 1);
         continue;
       }
-      ctx.strokeStyle = `rgba(190, 225, 255, ${s.alpha})`;
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = `rgba(200, 230, 255, ${s.alpha})`;
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.ellipse(s.x, s.y, s.r, s.r * 0.32, 0, 0, Math.PI * 2);
+      ctx.ellipse(s.x, s.y, s.r, s.r * 0.28, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     if (nowSec >= this.nextBoltAt) {
       this._spawnLightning(width, height);
-      this.nextBoltAt = nowSec + 0.55 + Math.random() * 1.45;
+      this.nextBoltAt = nowSec + 0.65 + Math.random() * 1.6;
     }
 
     for (let i = this.bolts.length - 1; i >= 0; i -= 1) {
       const b = this.bolts[i];
-      b.life -= dt * 3.8;
+      b.life -= dt * 3.6;
       if (b.life <= 0) {
         this.bolts.splice(i, 1);
         continue;
       }
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = `rgba(125, 211, 252, ${b.life * 0.55})`;
-      ctx.lineWidth = 7;
+
+      // Cloud illumination glow around bolt origin
+      const cloudGlow = ctx.createRadialGradient(b.originX, 20, 10, b.originX, 20, width * 0.45);
+      cloudGlow.addColorStop(0, `rgba(165, 215, 255, ${b.life * 0.55})`);
+      cloudGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = cloudGlow;
+      ctx.fillRect(0, 0, width, height * 0.6);
+
+      // Outer electric blue halo
+      ctx.strokeStyle = `rgba(96, 165, 250, ${b.life * 0.65})`;
+      ctx.lineWidth = 8;
       for (const seg of b.segments) {
         ctx.beginPath();
         ctx.moveTo(seg.x1, seg.y1);
         ctx.lineTo(seg.x2, seg.y2);
         ctx.stroke();
       }
-      ctx.strokeStyle = `rgba(225, 242, 255, ${b.life})`;
-      ctx.lineWidth = 2.5;
+      // Crisp white-hot core
+      ctx.strokeStyle = `rgba(240, 249, 255, ${b.life})`;
+      ctx.lineWidth = 2.2;
       for (const seg of b.segments) {
         ctx.beginPath();
         ctx.moveTo(seg.x1, seg.y1);
@@ -392,7 +433,7 @@ export class EffectsRenderer {
     }
 
     if (this.lightningFlash > 0) {
-      ctx.fillStyle = `rgba(220, 238, 255, ${this.lightningFlash * 0.42})`;
+      ctx.fillStyle = `rgba(215, 235, 255, ${this.lightningFlash * 0.36})`;
       ctx.fillRect(0, 0, width, height);
       this.lightningFlash = Math.max(0, this.lightningFlash - dt * 4.5);
     }
@@ -405,16 +446,16 @@ export class EffectsRenderer {
     const segments = [];
     let cx = startX;
     let cy = 0;
-    const steps = 14;
-    const stepY = (height * 0.72) / steps;
+    const steps = 15;
+    const stepY = (height * 0.74) / steps;
 
     for (let i = 0; i < steps; i += 1) {
-      const nx = cx + (Math.random() - 0.5) * 70;
+      const nx = cx + (Math.random() - 0.5) * 68;
       const ny = cy + stepY * (0.7 + Math.random() * 0.5);
       segments.push({ x1: cx, y1: cy, x2: nx, y2: ny });
 
-      if (Math.random() < 0.35) {
-        const bx = nx + (Math.random() - 0.5) * 90;
+      if (Math.random() < 0.4) {
+        const bx = nx + (Math.random() - 0.5) * 95;
         const by = ny + stepY * 1.4;
         segments.push({ x1: nx, y1: ny, x2: bx, y2: by });
       }
@@ -422,11 +463,57 @@ export class EffectsRenderer {
       cy = ny;
     }
 
-    this.bolts.push({ segments, life: 1 });
+    this.bolts.push({ originX: startX, segments, life: 1 });
     this.lightningFlash = 1;
   }
 
-  /* ---------------- LOVE: 2-HAND HEART SPAM ---------------- */
+  /* ---------------- LOVE: PRE-RENDERED NEON GLOW HEARTS ---------------- */
+  _buildHeartSprites() {
+    return HEART_COLORS.map((color) => {
+      const size = 64;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const g = c.getContext('2d');
+      g.translate(size * 0.5, size * 0.54);
+
+      // Soft outer glow layer
+      g.globalAlpha = 0.28;
+      g.fillStyle = color;
+      this._drawHeartShape(g, 52);
+
+      // Mid glow layer
+      g.globalAlpha = 0.55;
+      this._drawHeartShape(g, 40);
+
+      // Crisp main heart
+      g.globalAlpha = 1;
+      this._drawHeartShape(g, 30);
+
+      // Bright inner highlight
+      g.globalAlpha = 0.45;
+      g.fillStyle = '#ffffff';
+      g.translate(-3, -4);
+      this._drawHeartShape(g, 13);
+      return c;
+    });
+  }
+
+  _drawHeartAura(ctx, x, y, nowSec) {
+    const r = 68 + Math.sin(nowSec * 8) * 12;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const grad = ctx.createRadialGradient(x, y, 6, x, y, r);
+    grad.addColorStop(0, 'rgba(255, 94, 142, 0.55)');
+    grad.addColorStop(0.5, 'rgba(255, 46, 99, 0.22)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   _spawnHearts(x, y, count) {
     for (let i = 0; i < count; i += 1) {
       const angle = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.9;
@@ -436,13 +523,13 @@ export class EffectsRenderer {
         y: y + (Math.random() - 0.5) * 24,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 45,
-        size: 16 + Math.random() * 26,
+        size: 22 + Math.random() * 34,
         rot: (Math.random() - 0.5) * 0.5,
         rotSpeed: (Math.random() - 0.5) * 2.5,
         swayPhase: Math.random() * Math.PI * 2,
         life: 1,
-        decay: 0.42 + Math.random() * 0.42,
-        color: HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)],
+        decay: 0.44 + Math.random() * 0.42,
+        spriteIdx: Math.floor(Math.random() * this.heartSprites.length),
       });
     }
     if (this.hearts.length > 120) {
@@ -464,12 +551,12 @@ export class EffectsRenderer {
       h.vy -= 55 * dt;
       h.rot += h.rotSpeed * dt;
 
+      const sprite = this.heartSprites[h.spriteIdx];
       ctx.save();
       ctx.translate(h.x, h.y);
       ctx.rotate(h.rot);
       ctx.globalAlpha = Math.min(1, h.life * 1.25);
-      ctx.fillStyle = h.color;
-      this._drawHeartShape(ctx, h.size);
+      ctx.drawImage(sprite, -h.size * 0.5, -h.size * 0.5, h.size, h.size);
       ctx.restore();
     }
   }
@@ -483,7 +570,103 @@ export class EffectsRenderer {
     ctx.fill();
   }
 
-  /* ---------------- METAL: LAYERED DISCO STAGE ---------------- */
+  /* ---------------- METAL OPTION 2: 3D LASER RAVE + PERSON AURA ---------------- */
+  _renderLaser3D(ctx, width, height, video, segmenter, dt, nowSec, energy, bins, zoom, sx, sy) {
+    const laserColors = ['#00f5d4', '#ff007f', '#38bdf8', '#a855f7'];
+    const activeCol = laserColors[Math.floor(nowSec * 2.5) % laserColors.length];
+
+    // 1. Darken background dramatically so lasers pop
+    ctx.save();
+    ctx.fillStyle = 'rgba(3, 4, 14, 0.74)';
+    ctx.fillRect(0, 0, width, height);
+
+    // 2. 3D Perspective Laser Tunnel / Floor Grid
+    const vpX = width * 0.5 + Math.sin(nowSec * 1.4) * 28;
+    const vpY = height * 0.46;
+    ctx.globalCompositeOperation = 'screen';
+    ctx.strokeStyle = activeCol;
+    ctx.lineWidth = 1.4;
+
+    // Radial 3D depth rays from vanishing point
+    const rayCount = 14;
+    for (let i = 0; i < rayCount; i += 1) {
+      const ang = (i / rayCount) * Math.PI * 2 + nowSec * 0.25;
+      const ex = vpX + Math.cos(ang) * Math.max(width, height);
+      const ey = vpY + Math.sin(ang) * Math.max(width, height);
+      ctx.globalAlpha = 0.25 + energy * 0.25;
+      ctx.beginPath();
+      ctx.moveTo(vpX, vpY);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+
+    // Expanding 3D perspective rings/frames
+    for (let z = 0; z < 5; z += 1) {
+      const t = ((nowSec * 0.9 + z * 0.2) % 1);
+      const scale = t * t;
+      const rw = width * scale * 1.25;
+      const rh = height * scale * 1.25;
+      ctx.globalAlpha = (1 - t) * (0.45 + energy * 0.35);
+      ctx.strokeStyle = laserColors[(z + Math.floor(nowSec * 2)) % laserColors.length];
+      ctx.lineWidth = 1.5 + scale * 2.5;
+      ctx.strokeRect(vpX - rw * 0.5, vpY - rh * 0.5, rw, rh);
+    }
+
+    // 3. Sharp Volumetric 3D Laser Beams with white-hot core
+    const emitters = [
+      { x: 0, y: height * 0.15, base: 0.45 },
+      { x: width, y: height * 0.15, base: Math.PI - 0.45 },
+      { x: width * 0.25, y: 0, base: Math.PI * 0.52 },
+      { x: width * 0.75, y: 0, base: Math.PI * 0.48 },
+    ];
+    emitters.forEach((em, idx) => {
+      const col = laserColors[(idx + Math.floor(nowSec * 3)) % laserColors.length];
+      for (let b = -1; b <= 1; b += 1) {
+        const ang = em.base + Math.sin(nowSec * (2.6 + idx * 0.3) + b * 0.6) * 0.42;
+        const len = Math.max(width, height) * 1.35;
+        const tx = em.x + Math.cos(ang) * len;
+        const ty = em.y + Math.sin(ang) * len;
+
+        // Outer neon laser glow
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.42 + energy * 0.4;
+        ctx.lineWidth = 7 + energy * 5;
+        ctx.beginPath();
+        ctx.moveTo(em.x, em.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+
+        // White-hot laser core
+        ctx.strokeStyle = '#ffffff';
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(em.x, em.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+
+    this._drawEqualizer(ctx, width, height, nowSec, bins);
+
+    // 4. Segmented Person (dimmed silhouette) + Neon Laser Aura around person!
+    if (segmenter && segmenter.hasMask) {
+      segmenter.drawPersonLayer(ctx, video, width, height, zoom, sx, sy, {
+        auraColor: activeCol,
+        darkenPerson: 0.42,
+      });
+    }
+
+    // 5. Subtle laser atmospheric tint over person
+    ctx.save();
+    ctx.fillStyle = activeCol;
+    ctx.globalAlpha = 0.08 + energy * 0.12;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
+  /* ---------------- METAL OPTION 1: LAYERED DISCO STAGE ---------------- */
   _renderDiscoLayered(ctx, width, height, video, segmenter, dt, nowSec, energy, bins, zoom, sx, sy) {
     // LAYER A (BEHIND PERSON): Club darken + Sweeping Lasers + Neon Rings + Disco Ball + Confetti
     ctx.save();
