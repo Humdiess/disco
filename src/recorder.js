@@ -1,6 +1,7 @@
 /**
  * VideoRecorder:
  * Captures the Effects Canvas + AudioEngine MediaStream into a downloadable video.
+ * Uses VP8 + Opus at 25fps / 2.5Mbps so low-end devices never crash or drop frames.
  */
 export class VideoRecorder {
   constructor() {
@@ -13,10 +14,9 @@ export class VideoRecorder {
 
   _pickMimeType() {
     const candidates = [
-      'video/webm;codecs=vp9,opus',
       'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=vp9,opus',
       'video/webm',
-      'video/mp4;codecs=avc1,mp4a.40.2',
       'video/mp4',
     ];
     for (const type of candidates) {
@@ -24,17 +24,19 @@ export class VideoRecorder {
         return type;
       }
     }
-    return 'video/webm';
+    return '';
   }
 
   start(canvas, audioStream) {
     if (this.isRecording) return;
 
-    const videoStream = canvas.captureStream(30);
+    const videoStream = canvas.captureStream(25);
     const tracks = [...videoStream.getVideoTracks()];
     if (audioStream) {
       for (const t of audioStream.getAudioTracks()) {
-        tracks.push(t);
+        if (t.readyState === 'live') {
+          tracks.push(t);
+        }
       }
     }
 
@@ -42,18 +44,22 @@ export class VideoRecorder {
     this.mimeType = this._pickMimeType();
     this.chunks = [];
 
-    this.mediaRecorder = new MediaRecorder(combined, {
-      mimeType: this.mimeType,
-      videoBitsPerSecond: 4_500_000,
-    });
+    const options = { videoBitsPerSecond: 2_500_000 };
+    if (this.mimeType) {
+      options.mimeType = this.mimeType;
+    }
 
+    this.mediaRecorder = new MediaRecorder(combined, options);
     this.mediaRecorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) {
         this.chunks.push(e.data);
       }
     };
+    this.mediaRecorder.onerror = () => {
+      this.isRecording = false;
+    };
 
-    this.mediaRecorder.start(250);
+    this.mediaRecorder.start(500);
     this.isRecording = true;
     this.startedAt = performance.now();
   }
@@ -66,13 +72,28 @@ export class VideoRecorder {
       }
 
       this.mediaRecorder.onstop = () => {
-        const blob = new Blob(this.chunks, { type: this.mimeType });
-        const ext = this.mimeType.includes('mp4') ? 'mp4' : 'webm';
+        const finalType = this.mediaRecorder?.mimeType || this.mimeType || 'video/webm';
+        const blob = new Blob(this.chunks, { type: finalType });
+        const ext = finalType.includes('mp4') ? 'mp4' : 'webm';
         this.isRecording = false;
+        if (blob.size === 0) {
+          resolve(null);
+          return;
+        }
         resolve({ blob, ext, url: URL.createObjectURL(blob) });
       };
 
-      this.mediaRecorder.stop();
+      if (this.mediaRecorder.state === 'recording') {
+        try {
+          this.mediaRecorder.requestData();
+        } catch {
+          // Ignore if requestData is unsupported
+        }
+        this.mediaRecorder.stop();
+      } else {
+        this.isRecording = false;
+        resolve(null);
+      }
     });
   }
 

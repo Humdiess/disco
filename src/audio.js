@@ -104,6 +104,16 @@ export class AudioEngine {
     return this.loadUrl('/lagu.mp3', 'lagu.mp3', 'default');
   }
 
+  async ensureReady() {
+    this.ensureContext();
+    if (this.ctx.state === 'suspended') {
+      await this.ctx.resume();
+    }
+    if (!this.audioBuffer && this.loadingPromise) {
+      await this.loadingPromise;
+    }
+  }
+
   getRecordingAudioStream() {
     this.ensureContext();
     return this.recordDest.stream;
@@ -151,7 +161,7 @@ export class AudioEngine {
   triggerStart() {
     if (this.isPlaying) return false;
     this.isPlaying = true;
-    this._startFromOffset(0);
+    this._startFromOffset(this.offsetTime);
     return true;
   }
 

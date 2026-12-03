@@ -62,6 +62,7 @@ let showBoxes = false;
 let isSeeking = false;
 let simulatedGesture = null;
 let lastFrameMs = performance.now();
+let lastHandSeenMs = performance.now();
 let lastPreviewUrl = null;
 
 const GESTURE_INFO = {
@@ -186,6 +187,13 @@ function runLoop(nowMs) {
   const detected = tracker.detect(video, nowMs);
   const activeGesture = simulatedGesture ?? detected.gesture;
   const activeOrigin = simulatedGesture ? { x: 0.5, y: 0.55 } : detected.origin;
+
+  if (detected.hands.length > 0 || simulatedGesture) {
+    lastHandSeenMs = nowMs;
+  } else if (audio.isPlaying && nowMs - lastHandSeenMs > 850) {
+    // Pause music automatically when no hand/object is detected
+    audio.pause();
+  }
 
   if (activeGesture === GESTURES.METAL) {
     segmenter.update(video, nowMs);
@@ -320,7 +328,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 async function startRecordingFlow() {
-  audio.ensureContext();
+  await audio.ensureReady();
   if (chkCountdown.checked) {
     countdownOverlay.classList.remove('hidden');
     for (let n = 3; n >= 1; n -= 1) {
