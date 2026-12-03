@@ -24,6 +24,19 @@ body {
   background: var(--bg);
   color: var(--text);
   min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 a[href],
@@ -268,11 +281,87 @@ label:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--bg);
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--surface);
   border: 1px solid var(--border);
   font-size: 0.8rem;
+}
+
+.track-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.track-state {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.music-status.pill-playing .track-state {
+  color: var(--mint);
+}
+
+.player-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.seek-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.range-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 6px;
+  cursor: pointer;
+}
+
+.time-row {
+  display: flex;
+  justify-content: space-between;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.transport-row {
+  display: flex;
+  gap: 8px;
+}
+
+.volume-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-xs {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+}
+
+.vol-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+  min-width: 34px;
+  text-align: right;
 }
 
 .status-dot {
@@ -655,6 +744,65 @@ label:focus-visible {
 @media (max-width: 1080px) {
   .workspace {
     grid-template-columns: 1fr;
+  }
+
+  .stage-column {
+    order: -1;
+  }
+
+  .breadcrumb {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .studio-shell {
+    padding: 10px 12px;
+    gap: 12px;
+  }
+
+  .topbar {
+    padding: 10px 12px;
+  }
+
+  .top-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .top-actions .btn {
+    flex: 1;
+    padding: 8px 10px;
+    font-size: 0.78rem;
+  }
+
+  .stage-frame.ratio-portrait {
+    width: 100%;
+    max-width: 360px;
+    height: auto;
+    aspect-ratio: 9 / 16;
+  }
+
+  .dock-bar {
+    width: 100%;
+    border-radius: 14px;
+    padding: 8px 12px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .dock-hint {
+    width: 100%;
+    text-align: center;
+    font-size: 0.76rem;
+  }
+
+  .guide-item {
+    flex-wrap: wrap;
+  }
+
+  .g-desc {
+    text-align: left;
   }
 }
 

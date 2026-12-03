@@ -17,7 +17,17 @@ const btnStartCam = document.getElementById('btnStartCam');
 
 const musicPill = document.getElementById('musicPill');
 const musicStatusText = document.getElementById('musicStatusText');
+const musicBadge = document.getElementById('musicBadge');
+const seekBar = document.getElementById('seekBar');
+const timeCurrent = document.getElementById('timeCurrent');
+const timeDuration = document.getElementById('timeDuration');
+const btnPlayPause = document.getElementById('btnPlayPause');
+const btnMute = document.getElementById('btnMute');
+const volumeBar = document.getElementById('volumeBar');
+const volumeText = document.getElementById('volumeText');
+
 const audioUpload = document.getElementById('audioUpload');
+const audioUploadSide = document.getElementById('audioUploadSide');
 const btnDefaultTrack = document.getElementById('btnDefaultTrack');
 const btnResetMusic = document.getElementById('btnResetMusic');
 const btnToggleBoxes = document.getElementById('btnToggleBoxes');
@@ -49,6 +59,7 @@ const recorder = new VideoRecorder();
 
 let viewMode = 'coding'; // 'portrait' | 'landscape' | 'coding'
 let showBoxes = false;
+let isSeeking = false;
 let simulatedGesture = null;
 let lastFrameMs = performance.now();
 let lastPreviewUrl = null;
@@ -67,14 +78,32 @@ const MODE_NAMES = {
   landscape: 'Landscape 16:9',
 };
 
-function updateMusicPill() {
-  if (audio.isPlaying) {
-    musicStatusText.textContent = `Playing: ${audio.trackName}`;
-    musicPill.classList.add('pill-playing');
-  } else {
-    musicStatusText.textContent = `${audio.trackName}: Siap, tunjuk LIKE`;
-    musicPill.classList.remove('pill-playing');
+function formatTime(totalSec) {
+  const safe = Math.max(0, Math.floor(totalSec || 0));
+  const m = String(Math.floor(safe / 60)).padStart(2, '0');
+  const s = String(safe % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function updateMusicPlayerUI() {
+  const st = audio.getPlayerState();
+  musicStatusText.textContent = st.trackName;
+  musicBadge.textContent = st.isPlaying ? 'PLAYING' : 'SIAP';
+  musicPill.classList.toggle('pill-playing', st.isPlaying);
+  btnPlayPause.textContent = st.isPlaying ? 'Pause' : 'Play';
+
+  if (!isSeeking) {
+    seekBar.max = st.duration > 0 ? String(st.duration) : '100';
+    seekBar.value = st.duration > 0 ? String(st.currentTime) : '0';
   }
+  timeCurrent.textContent = formatTime(st.currentTime);
+  timeDuration.textContent = formatTime(st.duration);
+
+  btnMute.setAttribute('aria-pressed', String(st.muted));
+  btnMute.textContent = st.muted ? 'Mute' : 'Vol';
+  const pct = Math.round((st.muted ? 0 : st.volume) * 100);
+  volumeBar.value = String(pct);
+  volumeText.textContent = `${pct}%`;
 }
 
 function updateGuideHighlight(gesture) {
@@ -143,17 +172,11 @@ function triggerLikeGesture(origin) {
   const startedNow = audio.triggerStart();
   if (startedNow) {
     effects.triggerMusicBanner();
-    updateMusicPill();
+    updateMusicPlayerUI();
   }
   const px = (1 - origin.x) * canvas.width;
   const py = origin.y * canvas.height;
   effects.triggerLikePulse(px, py);
-}
-
-function formatTime(totalSec) {
-  const m = String(Math.floor(totalSec / 60)).padStart(2, '0');
-  const s = String(totalSec % 60).padStart(2, '0');
-  return `${m}:${s}`;
 }
 
 function runLoop(nowMs) {
@@ -173,6 +196,7 @@ function runLoop(nowMs) {
   }
 
   updateGuideHighlight(activeGesture);
+  updateMusicPlayerUI();
 
   const spectrum = audio.getSpectrum();
   effects.render(
@@ -209,21 +233,53 @@ modeButtons.forEach((btn) => {
   btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
 });
 
-audioUpload.addEventListener('change', async (e) => {
+async function handleAudioFileChange(e) {
   const file = e.target.files?.[0];
   if (!file) return;
   await audio.setCustomFile(file);
-  updateMusicPill();
+  updateMusicPlayerUI();
+}
+
+audioUpload.addEventListener('change', handleAudioFileChange);
+audioUploadSide.addEventListener('change', handleAudioFileChange);
+
+btnPlayPause.addEventListener('click', () => {
+  audio.togglePlay();
+  updateMusicPlayerUI();
 });
 
 btnDefaultTrack.addEventListener('click', () => {
   audio.useDefaultTrack();
-  updateMusicPill();
+  updateMusicPlayerUI();
 });
 
 btnResetMusic.addEventListener('click', () => {
   audio.stop();
-  updateMusicPill();
+  updateMusicPlayerUI();
+});
+
+seekBar.addEventListener('pointerdown', () => {
+  isSeeking = true;
+});
+
+seekBar.addEventListener('input', () => {
+  timeCurrent.textContent = formatTime(Number(seekBar.value));
+});
+
+seekBar.addEventListener('change', () => {
+  audio.seek(Number(seekBar.value));
+  isSeeking = false;
+  updateMusicPlayerUI();
+});
+
+volumeBar.addEventListener('input', () => {
+  audio.setVolume(Number(volumeBar.value) / 100);
+  updateMusicPlayerUI();
+});
+
+btnMute.addEventListener('click', () => {
+  audio.toggleMute();
+  updateMusicPlayerUI();
 });
 
 function setSimulated(g) {
@@ -310,6 +366,6 @@ btnCloseModal.addEventListener('click', () => {
 });
 
 // Boot
-updateMusicPill();
+updateMusicPlayerUI();
 startCamera();
 requestAnimationFrame(runLoop);

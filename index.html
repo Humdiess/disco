@@ -60,18 +60,65 @@
           </section>
 
           <section class="block">
-            <h2 class="block-title">Audio Lagu</h2>
-            <div id="musicPill" class="music-status" aria-live="polite">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span id="musicStatusText">lagu.mp3: Siap, tunjuk LIKE</span>
-            </div>
-            <div class="btn-row">
-              <button type="button" id="btnDefaultTrack" class="btn btn-sm">
-                Lagu Default
-              </button>
-              <button type="button" id="btnResetMusic" class="btn btn-sm">
-                Reset Lagu
-              </button>
+            <h2 class="block-title">Pemutar Lagu</h2>
+            <div class="player-card">
+              <div id="musicPill" class="music-status" aria-live="polite">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="musicStatusText" class="track-name">lagu.mp3</span>
+                <span id="musicBadge" class="track-state">SIAP</span>
+              </div>
+
+              <div class="seek-wrap">
+                <label class="sr-only" for="seekBar">Posisi lagu</label>
+                <input
+                  id="seekBar"
+                  class="range-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="0"
+                  step="0.1"
+                />
+                <div class="time-row">
+                  <span id="timeCurrent">00:00</span>
+                  <span id="timeDuration">00:00</span>
+                </div>
+              </div>
+
+              <div class="transport-row">
+                <button type="button" id="btnPlayPause" class="btn btn-accent btn-sm">
+                  Play
+                </button>
+                <button type="button" id="btnResetMusic" class="btn btn-sm">
+                  Ulang
+                </button>
+              </div>
+
+              <div class="volume-row">
+                <button type="button" id="btnMute" class="btn btn-xs" aria-pressed="false">
+                  Vol
+                </button>
+                <label class="sr-only" for="volumeBar">Volume lagu</label>
+                <input
+                  id="volumeBar"
+                  class="range-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="90"
+                />
+                <span id="volumeText" class="vol-num">90%</span>
+              </div>
+
+              <div class="btn-row">
+                <button type="button" id="btnDefaultTrack" class="btn btn-sm">
+                  Lagu Default
+                </button>
+                <label class="btn btn-sm" for="audioUploadSide">
+                  Pilih File
+                  <input id="audioUploadSide" type="file" accept="audio/*" hidden />
+                </label>
+              </div>
             </div>
           </section>
 

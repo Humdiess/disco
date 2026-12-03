@@ -2,8 +2,8 @@
  * AudioEngine:
  * - Uses /lagu.mp3 (public/lagu.mp3) as the default track.
  * - Supports user-uploaded MP3/WAV/OGG files.
+ * - Full music player controls: play, pause, seek, volume, mute, restart.
  * - Routes audio to speakers, AnalyserNode (for disco visuals), and MediaStreamDestination (for recording).
- * - Starts ONLY when triggered by the LIKE gesture.
  */
 export class AudioEngine {
   constructor() {
@@ -16,6 +16,8 @@ export class AudioEngine {
     this.isPlaying = false;
     this.mode = 'default'; // 'default' | 'custom'
     this.trackName = 'lagu.mp3';
+    this.volume = 0.9;
+    this.muted = false;
 
     this.audioEl = null;
     this.mediaSource = null;
@@ -29,7 +31,7 @@ export class AudioEngine {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.9;
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
 
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 64;
@@ -50,10 +52,6 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * Keeps silent audio frames flowing to recordDest so MediaRecorder always
-   * initializes the audio track even before LIKE starts the song.
-   */
   _startKeepAlive() {
     if (this.keepAliveStarted || !this.ctx || !this.recordDest) return;
     const osc = this.ctx.createOscillator();
@@ -108,8 +106,7 @@ export class AudioEngine {
   }
 
   /**
-   * Called when LIKE gesture is detected. Starts music if not already playing.
-   * Returns true if playback newly started.
+   * Called when LIKE gesture is detected. Starts music from beginning if idle.
    */
   triggerStart() {
     if (this.isPlaying) return false;
@@ -122,12 +119,73 @@ export class AudioEngine {
     return true;
   }
 
+  play() {
+    this.ensureContext();
+    this.isPlaying = true;
+    this.audioEl.play().catch(() => {
+      this.isPlaying = false;
+    });
+  }
+
+  pause() {
+    this.isPlaying = false;
+    if (this.audioEl) {
+      this.audioEl.pause();
+    }
+  }
+
+  togglePlay() {
+    if (this.isPlaying) {
+      this.pause();
+    } else {
+      this.play();
+    }
+  }
+
   stop() {
     this.isPlaying = false;
     if (this.audioEl) {
       this.audioEl.pause();
       this.audioEl.currentTime = 0;
     }
+  }
+
+  seek(seconds) {
+    this.ensureContext();
+    if (this.audioEl && Number.isFinite(seconds)) {
+      this.audioEl.currentTime = Math.max(0, seconds);
+    }
+  }
+
+  setVolume(val) {
+    this.volume = Math.min(1, Math.max(0, val));
+    if (this.volume > 0 && this.muted) {
+      this.muted = false;
+    }
+    if (this.masterGain) {
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.masterGain) {
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+    }
+    return this.muted;
+  }
+
+  getPlayerState() {
+    const currentTime = this.audioEl ? this.audioEl.currentTime : 0;
+    const duration = this.audioEl && Number.isFinite(this.audioEl.duration) ? this.audioEl.duration : 0;
+    return {
+      isPlaying: this.isPlaying,
+      currentTime,
+      duration,
+      volume: this.volume,
+      muted: this.muted,
+      trackName: this.trackName,
+    };
   }
 
   getSpectrum() {
