@@ -15,22 +15,27 @@ function dist(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+function getPalmScale(lm) {
+  // Use max of palm height (0->9) and palm width (5->17) to resist foreshortening
+  return Math.max(dist(lm[0], lm[9]), dist(lm[5], lm[17]), 0.08);
+}
+
 function isFingerExtended(lm, mcpIdx, pipIdx, tipIdx, palmSize) {
   const wrist = lm[0];
   return (
-    dist(wrist, lm[tipIdx]) > dist(wrist, lm[pipIdx]) * 1.1 &&
-    dist(lm[mcpIdx], lm[tipIdx]) > palmSize * 0.58
+    dist(wrist, lm[tipIdx]) > dist(wrist, lm[pipIdx]) * 1.04 &&
+    dist(lm[mcpIdx], lm[tipIdx]) > palmSize * 0.42
   );
 }
 
 function isFingerCurled(lm, pipIdx, tipIdx) {
   const wrist = lm[0];
-  return dist(wrist, lm[tipIdx]) < dist(wrist, lm[pipIdx]) * 1.12;
+  return dist(wrist, lm[tipIdx]) < dist(wrist, lm[pipIdx]) * 1.18;
 }
 
 /**
  * Classify a single hand's 21 landmarks into like / dislike / metal / none.
- * Note: LOVE is strictly a two-hand heart gesture handled in classifyHands().
+ * Note: LOVE is a two-hand heart gesture handled in classifyHands().
  */
 export function classifySingleHand(lm) {
   const wrist = lm[0];
@@ -40,39 +45,42 @@ export function classifySingleHand(lm) {
   const indexMcp = lm[5];
   const middleMcp = lm[9];
 
-  const palmSize = Math.max(dist(wrist, middleMcp), 0.04);
+  const palmSize = getPalmScale(lm);
 
   const indexExt = isFingerExtended(lm, 5, 6, 8, palmSize);
+  const middleExt = isFingerExtended(lm, 9, 10, 12, palmSize);
+  const ringExt = isFingerExtended(lm, 13, 14, 16, palmSize);
   const pinkyExt = isFingerExtended(lm, 17, 18, 20, palmSize);
 
-  const indexCurled = isFingerCurled(lm, 6, 8);
-  const middleCurled = isFingerCurled(lm, 10, 12);
-  const ringCurled = isFingerCurled(lm, 14, 16);
-  const pinkyCurled = isFingerCurled(lm, 18, 20);
+  const curledCount = [
+    isFingerCurled(lm, 6, 8),
+    isFingerCurled(lm, 10, 12),
+    isFingerCurled(lm, 14, 16),
+    isFingerCurled(lm, 18, 20),
+  ].filter(Boolean).length;
 
-  // 1. METAL: Index + Pinky extended, Middle + Ring curled
-  if (indexExt && pinkyExt && middleCurled && ringCurled) {
+  // 1. METAL: Index + Pinky extended, Middle + Ring not extended
+  if (indexExt && pinkyExt && !middleExt && !ringExt) {
     return {
       gesture: GESTURES.METAL,
-      origin: { x: lm[9].x, y: lm[9].y },
+      origin: { x: middleMcp.x, y: middleMcp.y },
     };
   }
 
-  // 2. LIKE / DISLIKE: 4 fingers curled, thumb extended vertically
-  const allFourCurled = indexCurled && middleCurled && ringCurled && pinkyCurled;
+  // 2. LIKE / DISLIKE: At least 3 fingers curled, thumb extended vertically
   const thumbExtended =
-    dist(thumbTip, indexMcp) > palmSize * 0.48 &&
-    dist(wrist, thumbTip) > dist(wrist, thumbIp) * 1.05;
+    dist(thumbTip, indexMcp) > palmSize * 0.38 &&
+    dist(wrist, thumbTip) > dist(wrist, thumbIp) * 1.01;
 
-  if (allFourCurled && thumbExtended) {
+  if (curledCount >= 3 && thumbExtended) {
     const dy = thumbTip.y - thumbMcp.y;
-    if (dy < -palmSize * 0.38) {
+    if (dy < -palmSize * 0.28 && thumbTip.y < indexMcp.y - palmSize * 0.1) {
       return {
         gesture: GESTURES.LIKE,
         origin: { x: thumbTip.x, y: thumbTip.y },
       };
     }
-    if (dy > palmSize * 0.38) {
+    if (dy > palmSize * 0.28 && thumbTip.y > indexMcp.y + palmSize * 0.1) {
       return {
         gesture: GESTURES.DISLIKE,
         origin: { x: thumbTip.x, y: thumbTip.y },
@@ -85,7 +93,7 @@ export function classifySingleHand(lm) {
 
 /**
  * Classify all detected hands.
- * LOVE = two hands forming a heart (top fingers close + bottom thumbs close).
+ * LOVE = two hands forming a heart (forgiving thresholds for natural hand poses).
  */
 export function classifyHands(landmarksList) {
   if (!landmarksList || landmarksList.length === 0) {
@@ -98,15 +106,25 @@ export function classifyHands(landmarksList) {
   if (landmarksList.length >= 2) {
     const a = landmarksList[0];
     const b = landmarksList[1];
-    const palm = Math.max(dist(a[0], a[9]), dist(b[0], b[9]), 0.05);
+    const palm = Math.max(getPalmScale(a), getPalmScale(b), 0.09);
 
-    const topDist = Math.min(dist(a[8], b[8]), dist(a[12], b[12]));
-    const thumbDist = dist(a[4], b[4]);
+    const topDist = Math.min(
+      dist(a[8], b[8]),
+      dist(a[12], b[12]),
+      dist(a[8], b[12]),
+      dist(a[12], b[8])
+    );
+    const thumbDist = Math.min(dist(a[4], b[4]), dist(a[3], b[3]));
     const topY = (a[8].y + b[8].y) * 0.5;
     const bottomY = (a[4].y + b[4].y) * 0.5;
-    const wristsSeparated = Math.abs(a[0].x - b[0].x) > palm * 0.35;
+    const handsNear = dist(a[9], b[9]) < palm * 3.2;
 
-    if (topDist < palm * 1.35 && thumbDist < palm * 1.35 && topY < bottomY + palm * 0.35 && wristsSeparated) {
+    if (
+      handsNear &&
+      topDist < palm * 1.9 &&
+      thumbDist < palm * 2.1 &&
+      topY < bottomY + palm * 0.55
+    ) {
       return {
         gesture: GESTURES.LOVE,
         origin: {
@@ -143,8 +161,6 @@ export class GestureTracker {
     this.landmarker = null;
     this.lastVideoTime = -1;
     this.stableGesture = GESTURES.NONE;
-    this.candidateGesture = GESTURES.NONE;
-    this.candidateCount = 0;
     this.noneCount = 0;
     this.lastOrigin = { x: 0.5, y: 0.5 };
     this.lastHands = [];
@@ -160,9 +176,9 @@ export class GestureTracker {
       },
       runningMode: 'VIDEO',
       numHands: 2,
-      minHandDetectionConfidence: 0.55,
-      minHandPresenceConfidence: 0.55,
-      minTrackingConfidence: 0.55,
+      minHandDetectionConfidence: 0.35,
+      minHandPresenceConfidence: 0.35,
+      minTrackingConfidence: 0.35,
     });
   }
 
@@ -193,26 +209,13 @@ export class GestureTracker {
 
     if (raw.gesture === GESTURES.NONE) {
       this.noneCount += 1;
-      this.candidateCount = 0;
-      if (this.noneCount >= 6) {
+      if (this.noneCount >= 8) {
         this.stableGesture = GESTURES.NONE;
       }
     } else {
       this.noneCount = 0;
-      if (raw.gesture === this.stableGesture) {
-        this.lastOrigin = raw.origin;
-        this.candidateCount = 0;
-      } else if (raw.gesture === this.candidateGesture) {
-        this.candidateCount += 1;
-        if (this.candidateCount >= 2) {
-          this.stableGesture = raw.gesture;
-          this.lastOrigin = raw.origin;
-          this.candidateCount = 0;
-        }
-      } else {
-        this.candidateGesture = raw.gesture;
-        this.candidateCount = 1;
-      }
+      this.stableGesture = raw.gesture;
+      this.lastOrigin = raw.origin;
     }
 
     return {
