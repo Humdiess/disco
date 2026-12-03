@@ -6,142 +6,238 @@
     <title>Kau goreskan</title>
   </head>
   <body>
-    <div class="app">
+    <div class="studio-shell">
       <header class="topbar">
         <div class="brand">
-          <h1>Kau goreskan</h1>
+          <div class="brand-mark" aria-hidden="true">K</div>
+          <div class="brand-text">
+            <h1>Kau goreskan</h1>
+            <span class="brand-sub">Motion Studio</span>
+          </div>
         </div>
 
-        <nav class="top-actions" aria-label="Pengaturan studio">
-          <div id="musicPill" class="status-pill" aria-live="polite">
-            Lagu (lagu.mp3): Siap, tunjuk LIKE
-          </div>
+        <div class="breadcrumb" aria-live="polite">
+          <span>Studio</span>
+          <span class="sep">/</span>
+          <span id="modeBreadcrumb" class="crumb-active">Coding (VS Code)</span>
+        </div>
 
-          <div class="mode-group" role="group" aria-label="Mode tampilan">
-            <button type="button" class="btn mode-btn" data-mode="portrait">
-              Portrait 9:16
-            </button>
-            <button type="button" class="btn mode-btn" data-mode="landscape">
-              Landscape 16:9
-            </button>
-            <button type="button" class="btn mode-btn active" data-mode="coding">
-              Coding (VS Code)
-            </button>
-          </div>
-
-          <button type="button" id="btnToggleBoxes" class="btn" aria-pressed="false">
+        <nav class="top-actions" aria-label="Aksi studio">
+          <button type="button" id="btnOpenGuide" class="btn btn-ghost">
+            Panduan
+          </button>
+          <button type="button" id="btnToggleBoxes" class="btn btn-ghost" aria-pressed="false">
             Box Deteksi: OFF
           </button>
-
-          <label class="btn" for="audioUpload">
+          <label class="btn btn-ghost" for="audioUpload">
             Upload Lagu
             <input id="audioUpload" type="file" accept="audio/*" hidden />
           </label>
-
-          <button type="button" id="btnDefaultTrack" class="btn">
-            Lagu Default
-          </button>
-
-          <button type="button" id="btnResetMusic" class="btn">
-            Reset Lagu
-          </button>
         </nav>
       </header>
 
-      <main class="stage-wrap">
-        <div id="stageFrame" class="stage-frame ratio-landscape">
-          <video id="webcam" width="1280" height="720" playsinline muted autoplay hidden></video>
-          <canvas id="fxCanvas" width="1280" height="720"></canvas>
-
-          <div id="recBadge" class="rec-badge hidden" aria-live="polite">
-            <span class="rec-dot" aria-hidden="true"></span>
-            <span id="recTimer">00:00</span>
+      <main class="workspace">
+        <!-- LEFT RAIL: Mode, Audio & Tes Cepat -->
+        <aside class="panel panel-left" aria-label="Kontrol studio">
+          <div class="panel-head">
+            <span class="eyebrow">KONFIGURASI</span>
+            <span class="index-num">01</span>
           </div>
 
-          <div id="gestureBadge" class="gesture-badge" aria-live="polite">
-            Menunggu tangan...
-          </div>
-
-          <div id="countdownOverlay" class="countdown hidden" aria-live="assertive">3</div>
-
-          <div id="loadingOverlay" class="loading-overlay">
-            <div class="spinner" aria-hidden="true"></div>
-            <p id="loadingText">Memuat kamera, deteksi tangan, dan segmentasi...</p>
-            <button type="button" id="btnStartCam" class="btn btn-primary hidden">
-              Aktifkan Kamera
-            </button>
-          </div>
-        </div>
-
-        <aside class="guide-panel" aria-label="Panduan gerakan tangan">
-          <h2>Gerakan Tangan</h2>
-          <ul class="guide-list">
-            <li data-gesture="like" class="guide-item">
-              <span class="gesture-code" aria-hidden="true">👍</span>
-              <div>
-                <strong>LIKE (Awal)</strong>
-                <small>Play lagu.mp3 dari awal</small>
-              </div>
-            </li>
-            <li data-gesture="dislike" class="guide-item">
-              <span class="gesture-code" aria-hidden="true">👎</span>
-              <div>
-                <strong>DISLIKE</strong>
-                <small>Hujan deras dan petir</small>
-              </div>
-            </li>
-            <li data-gesture="love" class="guide-item">
-              <span class="gesture-code" aria-hidden="true">🫶</span>
-              <div>
-                <strong>LOVE (2 Tangan)</strong>
-                <small>Bentuk love 2 tangan, spam love</small>
-              </div>
-            </li>
-            <li data-gesture="metal" class="guide-item">
-              <span class="gesture-code" aria-hidden="true">🤘</span>
-              <div>
-                <strong>METAL</strong>
-                <small>Lampu disco di belakang, warna ke badan</small>
-              </div>
-            </li>
-          </ul>
-
-          <div class="test-box">
-            <p>Tes efek manual (klik atau tekan 1 sampai 4, B untuk Box):</p>
-            <div class="test-grid">
-              <button type="button" class="btn btn-sm" data-sim="like">Like (1)</button>
-              <button type="button" class="btn btn-sm" data-sim="dislike">Dislike (2)</button>
-              <button type="button" class="btn btn-sm" data-sim="love">Love (3)</button>
-              <button type="button" class="btn btn-sm" data-sim="metal">Metal (4)</button>
-              <button type="button" class="btn btn-sm" data-sim="none">Clear (0)</button>
+          <section class="block">
+            <h2 class="block-title">Mode Tampilan</h2>
+            <div class="chip-grid" role="group" aria-label="Pilih mode tampilan">
+              <button type="button" class="chip mode-btn active" data-mode="coding">
+                Coding (VS Code)
+              </button>
+              <button type="button" class="chip mode-btn" data-mode="portrait">
+                Portrait 9:16
+              </button>
+              <button type="button" class="chip mode-btn" data-mode="landscape">
+                Landscape 16:9
+              </button>
             </div>
+          </section>
+
+          <section class="block">
+            <h2 class="block-title">Audio Lagu</h2>
+            <div id="musicPill" class="music-status" aria-live="polite">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="musicStatusText">lagu.mp3: Siap, tunjuk LIKE</span>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btnDefaultTrack" class="btn btn-sm">
+                Lagu Default
+              </button>
+              <button type="button" id="btnResetMusic" class="btn btn-sm">
+                Reset Lagu
+              </button>
+            </div>
+          </section>
+
+          <section class="block">
+            <h2 class="block-title">Tes Efek Manual</h2>
+            <p class="hint-text">Klik tombol atau tekan angka 1 sampai 4 di keyboard.</p>
+            <div class="chip-grid">
+              <button type="button" class="chip" data-sim="like">Like (1)</button>
+              <button type="button" class="chip" data-sim="dislike">Dislike (2)</button>
+              <button type="button" class="chip" data-sim="love">Love (3)</button>
+              <button type="button" class="chip" data-sim="metal">Metal (4)</button>
+              <button type="button" class="chip" data-sim="none">Clear (0)</button>
+            </div>
+          </section>
+        </aside>
+
+        <!-- CENTER STAGE: Live Canvas + Floating Controls -->
+        <section class="stage-column" aria-label="Layar kamera dan efek">
+          <div id="stageFrame" class="stage-frame ratio-landscape">
+            <video id="webcam" width="1280" height="720" playsinline muted autoplay hidden></video>
+            <canvas id="fxCanvas" width="1280" height="720"></canvas>
+
+            <div class="stage-top-badge">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span>LIVE STUDIO</span>
+            </div>
+
+            <div id="recBadge" class="rec-badge hidden" aria-live="polite">
+              <span class="rec-dot" aria-hidden="true"></span>
+              <span id="recTimer">00:00</span>
+            </div>
+
+            <div id="countdownOverlay" class="countdown hidden" aria-live="assertive">3</div>
+
+            <div id="loadingOverlay" class="loading-overlay">
+              <div class="spinner" aria-hidden="true"></div>
+              <p id="loadingText">Memuat kamera, deteksi tangan, dan segmentasi...</p>
+              <button type="button" id="btnStartCam" class="btn btn-accent hidden">
+                Aktifkan Kamera
+              </button>
+            </div>
+          </div>
+
+          <div class="dock-bar">
+            <label class="dock-check">
+              <input id="chkCountdown" type="checkbox" checked />
+              <span>Timer 3 detik</span>
+            </label>
+
+            <button type="button" id="btnRecord" class="record-btn" aria-label="Rekam Video">
+              <span class="record-inner" aria-hidden="true"></span>
+            </button>
+
+            <span id="recordHint" class="dock-hint">Tekan untuk Rekam Layar</span>
+          </div>
+        </section>
+
+        <!-- RIGHT PANEL: Burnt Amber Highlight Card + Panduan Pengguna -->
+        <aside class="panel panel-right" aria-label="Status gestur dan panduan pengguna">
+          <div class="panel-head">
+            <span class="eyebrow">PANDUAN PENGGUNA</span>
+            <span class="index-num">02</span>
+          </div>
+
+          <div class="focal-card">
+            <span class="focal-label">Gestur Terdeteksi</span>
+            <div id="gestureBadge" class="focal-value" aria-live="polite">
+              Menunggu tangan
+            </div>
+            <span id="gestureSub" class="focal-sub">Arahkan tangan ke kamera</span>
+          </div>
+
+          <div class="guide-steps">
+            <h2 class="block-title">Cara Pakai</h2>
+            <ol class="step-list">
+              <li>
+                <span class="step-num">01</span>
+                <div>
+                  <strong>Aktifkan Kamera</strong>
+                  <small>Izinkan akses webcam di browser.</small>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">02</span>
+                <div>
+                  <strong>Mulai Lagu (LIKE)</strong>
+                  <small>Acungkan jempol ke atas untuk play lagu.mp3.</small>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">03</span>
+                <div>
+                  <strong>Mainkan Efek</strong>
+                  <small>Ganti gestur sesuai daftar di bawah.</small>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">04</span>
+                <div>
+                  <strong>Rekam Layar</strong>
+                  <small>Tekan tombol merah, lalu download hasil video.</small>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <div class="gesture-ref">
+            <h2 class="block-title">Daftar Gestur</h2>
+            <ul class="guide-list">
+              <li data-gesture="like" class="guide-item">
+                <span class="g-tag">LIKE</span>
+                <span class="g-desc">Jempol atas: Play lagu</span>
+              </li>
+              <li data-gesture="dislike" class="guide-item">
+                <span class="g-tag">DISLIKE</span>
+                <span class="g-desc">Jempol bawah: Hujan &amp; petir</span>
+              </li>
+              <li data-gesture="love" class="guide-item">
+                <span class="g-tag">LOVE</span>
+                <span class="g-desc">2 tangan bentuk hati: Spam love</span>
+              </li>
+              <li data-gesture="metal" class="guide-item">
+                <span class="g-tag">METAL</span>
+                <span class="g-desc">Telunjuk + kelingking: Disco stage</span>
+              </li>
+            </ul>
           </div>
         </aside>
       </main>
-
-      <footer class="controls-bar">
-        <label class="countdown-toggle">
-          <input id="chkCountdown" type="checkbox" checked />
-          Timer 3 detik
-        </label>
-
-        <button type="button" id="btnRecord" class="record-btn" aria-label="Rekam Video">
-          <span class="record-inner" aria-hidden="true"></span>
-        </button>
-
-        <span id="recordHint" class="record-hint">Tekan untuk Rekam Layar</span>
-      </footer>
     </div>
 
+    <!-- Modal Preview Video -->
     <div id="previewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-card">
-        <h3 id="modalTitle">Video Siap</h3>
-        <video id="previewVideo" width="720" height="1280" controls playsinline></video>
+        <div class="modal-head">
+          <h3 id="modalTitle">Video Siap</h3>
+          <button type="button" id="btnCloseModal" class="btn btn-sm">Tutup</button>
+        </div>
+        <video id="previewVideo" width="1280" height="720" controls playsinline></video>
         <div class="modal-actions">
-          <a id="btnDownload" class="btn btn-primary" download="kau-goreskan.webm">
+          <a id="btnDownload" class="btn btn-accent" download="kau-goreskan.webm">
             Download Video
           </a>
-          <button type="button" id="btnCloseModal" class="btn">Rekam Lagi</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Panduan Lengkap -->
+    <div id="guideModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+      <div class="modal-card modal-guide">
+        <div class="modal-head">
+          <h3 id="guideModalTitle">Panduan Pengguna: Kau goreskan</h3>
+          <button type="button" id="btnCloseGuide" class="btn btn-sm">Tutup</button>
+        </div>
+        <div class="guide-modal-body">
+          <div class="guide-sec">
+            <h4>Alur Rekaman TikTok</h4>
+            <p>1. Pilih mode di panel kiri: <strong>Coding (VS Code)</strong>, <strong>Portrait 9:16</strong>, atau <strong>Landscape 16:9</strong>.</p>
+            <p>2. Lagu default memakai <code>lagu.mp3</code>, atau unggah lagu sendiri lewat tombol <strong>Upload Lagu</strong>.</p>
+            <p>3. Tekan tombol rekam merah di bawah layar. Lagu hanya mulai berputar saat kamera mendeteksi gestur <strong>LIKE</strong>.</p>
+            <p>4. Tekan tombol rekam lagi untuk berhenti, pratinjau hasil, lalu klik <strong>Download Video</strong>.</p>
+          </div>
+          <div class="guide-sec">
+            <h4>Shortcut Keyboard</h4>
+            <p><code>1</code> Like | <code>2</code> Dislike | <code>3</code> Love | <code>4</code> Metal | <code>0</code> Clear efek | <code>B</code> Box Deteksi ON/OFF | <code>Esc</code> Tutup jendela</p>
+          </div>
         </div>
       </div>
     </div>

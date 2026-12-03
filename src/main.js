@@ -10,11 +10,13 @@ const canvas = document.getElementById('fxCanvas');
 const ctx = canvas.getContext('2d');
 
 const stageFrame = document.getElementById('stageFrame');
+const modeBreadcrumb = document.getElementById('modeBreadcrumb');
 const loadingOverlay = document.getElementById('loadingOverlay');
 const loadingText = document.getElementById('loadingText');
 const btnStartCam = document.getElementById('btnStartCam');
 
 const musicPill = document.getElementById('musicPill');
+const musicStatusText = document.getElementById('musicStatusText');
 const audioUpload = document.getElementById('audioUpload');
 const btnDefaultTrack = document.getElementById('btnDefaultTrack');
 const btnResetMusic = document.getElementById('btnResetMusic');
@@ -22,6 +24,7 @@ const btnToggleBoxes = document.getElementById('btnToggleBoxes');
 const modeButtons = document.querySelectorAll('.mode-btn');
 
 const gestureBadge = document.getElementById('gestureBadge');
+const gestureSub = document.getElementById('gestureSub');
 const recBadge = document.getElementById('recBadge');
 const recTimer = document.getElementById('recTimer');
 const countdownOverlay = document.getElementById('countdownOverlay');
@@ -33,6 +36,10 @@ const previewModal = document.getElementById('previewModal');
 const previewVideo = document.getElementById('previewVideo');
 const btnDownload = document.getElementById('btnDownload');
 const btnCloseModal = document.getElementById('btnCloseModal');
+
+const btnOpenGuide = document.getElementById('btnOpenGuide');
+const guideModal = document.getElementById('guideModal');
+const btnCloseGuide = document.getElementById('btnCloseGuide');
 
 const tracker = new GestureTracker();
 const segmenter = new PersonSegmenter();
@@ -46,20 +53,26 @@ let simulatedGesture = null;
 let lastFrameMs = performance.now();
 let lastPreviewUrl = null;
 
-const GESTURE_LABELS = {
-  [GESTURES.NONE]: 'Menunggu tangan...',
-  [GESTURES.LIKE]: 'LIKE: Lagu Play!',
-  [GESTURES.DISLIKE]: 'DISLIKE: Hujan & Petir!',
-  [GESTURES.LOVE]: 'LOVE (2 Tangan): Spam Love!',
-  [GESTURES.METAL]: 'METAL: Disco Party!',
+const GESTURE_INFO = {
+  [GESTURES.NONE]: { title: 'Menunggu tangan', sub: 'Arahkan tangan ke kamera' },
+  [GESTURES.LIKE]: { title: 'LIKE', sub: 'Lagu diputar dari awal' },
+  [GESTURES.DISLIKE]: { title: 'DISLIKE', sub: 'Efek hujan dan petir aktif' },
+  [GESTURES.LOVE]: { title: 'LOVE (2 Tangan)', sub: 'Spam love keluar dari tangan' },
+  [GESTURES.METAL]: { title: 'METAL', sub: 'Lampu disco stage aktif' },
+};
+
+const MODE_NAMES = {
+  coding: 'Coding (VS Code)',
+  portrait: 'Portrait 9:16',
+  landscape: 'Landscape 16:9',
 };
 
 function updateMusicPill() {
   if (audio.isPlaying) {
-    musicPill.textContent = `Playing: ${audio.trackName}`;
+    musicStatusText.textContent = `Playing: ${audio.trackName}`;
     musicPill.classList.add('pill-playing');
   } else {
-    musicPill.textContent = `Lagu (${audio.trackName}): Siap, tunjuk LIKE`;
+    musicStatusText.textContent = `${audio.trackName}: Siap, tunjuk LIKE`;
     musicPill.classList.remove('pill-playing');
   }
 }
@@ -68,12 +81,15 @@ function updateGuideHighlight(gesture) {
   document.querySelectorAll('.guide-item').forEach((el) => {
     el.classList.toggle('active', el.dataset.gesture === gesture);
   });
-  gestureBadge.textContent = GESTURE_LABELS[gesture] || GESTURE_LABELS[GESTURES.NONE];
+  const info = GESTURE_INFO[gesture] || GESTURE_INFO[GESTURES.NONE];
+  gestureBadge.textContent = info.title;
+  gestureSub.textContent = info.sub;
 }
 
 function setViewMode(nextMode) {
   if (recorder.isRecording) return;
   viewMode = nextMode;
+  modeBreadcrumb.textContent = MODE_NAMES[nextMode] || nextMode;
 
   modeButtons.forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.mode === nextMode);
@@ -148,7 +164,6 @@ function runLoop(nowMs) {
   const activeGesture = simulatedGesture ?? detected.gesture;
   const activeOrigin = simulatedGesture ? { x: 0.5, y: 0.55 } : detected.origin;
 
-  // Run person segmentation when disco mode is active so spotlights stay behind person
   if (activeGesture === GESTURES.METAL) {
     segmenter.update(video, nowMs);
   }
@@ -222,6 +237,14 @@ document.querySelectorAll('[data-sim]').forEach((btn) => {
   btn.addEventListener('click', () => setSimulated(btn.dataset.sim));
 });
 
+btnOpenGuide.addEventListener('click', () => {
+  guideModal.classList.remove('hidden');
+});
+
+btnCloseGuide.addEventListener('click', () => {
+  guideModal.classList.add('hidden');
+});
+
 window.addEventListener('keydown', (e) => {
   if (e.key === '1') setSimulated(GESTURES.LIKE);
   if (e.key === '2') setSimulated(GESTURES.DISLIKE);
@@ -229,9 +252,14 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '4') setSimulated(GESTURES.METAL);
   if (e.key === '0') setSimulated(GESTURES.NONE);
   if (e.key.toLowerCase() === 'b') toggleBoxes();
-  if (e.key === 'Escape' && !previewModal.classList.contains('hidden')) {
-    previewModal.classList.add('hidden');
-    previewVideo.pause();
+  if (e.key === 'Escape') {
+    if (!previewModal.classList.contains('hidden')) {
+      previewModal.classList.add('hidden');
+      previewVideo.pause();
+    }
+    if (!guideModal.classList.contains('hidden')) {
+      guideModal.classList.add('hidden');
+    }
   }
 });
 
