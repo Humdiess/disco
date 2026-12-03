@@ -1,0 +1,17 @@
+{
+  "name": "disco-gesture-studio",
+  "version": "1.0.0",
+  "description": "TikTok-style hand gesture motion effects with music trigger and screen recording",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.2.3"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
+  }
+}

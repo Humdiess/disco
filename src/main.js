@@ -1,0 +1,287 @@
+import './style.css';
+import { GESTURES, GestureTracker } from './gestures.js';
+import { PersonSegmenter } from './segmenter.js';
+import { AudioEngine } from './audio.js';
+import { EffectsRenderer } from './effects.js';
+import { VideoRecorder } from './recorder.js';
+
+const video = document.getElementById('webcam');
+const canvas = document.getElementById('fxCanvas');
+const ctx = canvas.getContext('2d');
+
+const stageFrame = document.getElementById('stageFrame');
+const loadingOverlay = document.getElementById('loadingOverlay');
+const loadingText = document.getElementById('loadingText');
+const btnStartCam = document.getElementById('btnStartCam');
+
+const musicPill = document.getElementById('musicPill');
+const audioUpload = document.getElementById('audioUpload');
+const btnDefaultTrack = document.getElementById('btnDefaultTrack');
+const btnResetMusic = document.getElementById('btnResetMusic');
+const btnToggleBoxes = document.getElementById('btnToggleBoxes');
+const modeButtons = document.querySelectorAll('.mode-btn');
+
+const gestureBadge = document.getElementById('gestureBadge');
+const recBadge = document.getElementById('recBadge');
+const recTimer = document.getElementById('recTimer');
+const countdownOverlay = document.getElementById('countdownOverlay');
+const chkCountdown = document.getElementById('chkCountdown');
+const btnRecord = document.getElementById('btnRecord');
+const recordHint = document.getElementById('recordHint');
+
+const previewModal = document.getElementById('previewModal');
+const previewVideo = document.getElementById('previewVideo');
+const btnDownload = document.getElementById('btnDownload');
+const btnCloseModal = document.getElementById('btnCloseModal');
+
+const tracker = new GestureTracker();
+const segmenter = new PersonSegmenter();
+const audio = new AudioEngine();
+const effects = new EffectsRenderer();
+const recorder = new VideoRecorder();
+
+let viewMode = 'portrait'; // 'portrait' | 'landscape' | 'coding'
+let showBoxes = false;
+let simulatedGesture = null;
+let lastFrameMs = performance.now();
+let lastPreviewUrl = null;
+
+const GESTURE_LABELS = {
+  [GESTURES.NONE]: 'Menunggu tangan...',
+  [GESTURES.LIKE]: 'LIKE: Lagu Play!',
+  [GESTURES.DISLIKE]: 'DISLIKE: Hujan & Petir!',
+  [GESTURES.LOVE]: 'LOVE (2 Tangan): Spam Love!',
+  [GESTURES.METAL]: 'METAL: Disco Party!',
+};
+
+function updateMusicPill() {
+  if (audio.isPlaying) {
+    musicPill.textContent = `Playing: ${audio.trackName}`;
+    musicPill.classList.add('pill-playing');
+  } else {
+    musicPill.textContent = `Lagu (${audio.trackName}): Siap, tunjuk LIKE`;
+    musicPill.classList.remove('pill-playing');
+  }
+}
+
+function updateGuideHighlight(gesture) {
+  document.querySelectorAll('.guide-item').forEach((el) => {
+    el.classList.toggle('active', el.dataset.gesture === gesture);
+  });
+  gestureBadge.textContent = GESTURE_LABELS[gesture] || GESTURE_LABELS[GESTURES.NONE];
+}
+
+function setViewMode(nextMode) {
+  if (recorder.isRecording) return;
+  viewMode = nextMode;
+
+  modeButtons.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mode === nextMode);
+  });
+
+  if (nextMode === 'portrait') {
+    canvas.width = 720;
+    canvas.height = 1280;
+    stageFrame.classList.add('ratio-portrait');
+    stageFrame.classList.remove('ratio-landscape');
+  } else {
+    canvas.width = 1280;
+    canvas.height = 720;
+    stageFrame.classList.remove('ratio-portrait');
+    stageFrame.classList.add('ratio-landscape');
+  }
+}
+
+function toggleBoxes() {
+  showBoxes = !showBoxes;
+  btnToggleBoxes.setAttribute('aria-pressed', String(showBoxes));
+  btnToggleBoxes.textContent = showBoxes ? 'Box Deteksi: ON' : 'Box Deteksi: OFF';
+}
+
+async function startCamera() {
+  loadingOverlay.classList.remove('hidden');
+  btnStartCam.classList.add('hidden');
+  loadingText.textContent = 'Mengaktifkan kamera dan model deteksi...';
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    if (!tracker.landmarker) {
+      loadingText.textContent = 'Memuat model tangan dan segmentasi orang...';
+      await Promise.all([tracker.init(), segmenter.init()]);
+    }
+
+    loadingOverlay.classList.add('hidden');
+  } catch (err) {
+    loadingText.textContent = `Kamera tidak aktif (${err.message}). Gunakan tombol Tes Efek 1 sampai 4.`;
+    btnStartCam.classList.remove('hidden');
+  }
+}
+
+function triggerLikeGesture(origin) {
+  const startedNow = audio.triggerStart();
+  if (startedNow) {
+    effects.triggerMusicBanner();
+    updateMusicPill();
+  }
+  const px = (1 - origin.x) * canvas.width;
+  const py = origin.y * canvas.height;
+  effects.triggerLikePulse(px, py);
+}
+
+function formatTime(totalSec) {
+  const m = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const s = String(totalSec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function runLoop(nowMs) {
+  const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
+  lastFrameMs = nowMs;
+
+  const detected = tracker.detect(video, nowMs);
+  const activeGesture = simulatedGesture ?? detected.gesture;
+  const activeOrigin = simulatedGesture ? { x: 0.5, y: 0.55 } : detected.origin;
+
+  // Run person segmentation when disco mode is active so spotlights stay behind person
+  if (activeGesture === GESTURES.METAL) {
+    segmenter.update(video, nowMs);
+  }
+
+  if (activeGesture === GESTURES.LIKE) {
+    triggerLikeGesture(activeOrigin);
+  }
+
+  updateGuideHighlight(activeGesture);
+
+  const spectrum = audio.getSpectrum();
+  effects.render(
+    ctx,
+    canvas.width,
+    canvas.height,
+    video,
+    {
+      gesture: activeGesture,
+      origin: activeOrigin,
+      hands: detected.hands,
+      handGestures: detected.handGestures,
+      spectrum,
+      segmenter,
+      showBoxes,
+      viewMode,
+    },
+    dt,
+    nowMs / 1000
+  );
+
+  if (recorder.isRecording) {
+    recTimer.textContent = formatTime(recorder.getElapsedSeconds());
+  }
+
+  requestAnimationFrame(runLoop);
+}
+
+/* ---------------- UI EVENTS ---------------- */
+btnStartCam.addEventListener('click', startCamera);
+btnToggleBoxes.addEventListener('click', toggleBoxes);
+
+modeButtons.forEach((btn) => {
+  btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+});
+
+audioUpload.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  await audio.setCustomFile(file);
+  updateMusicPill();
+});
+
+btnDefaultTrack.addEventListener('click', () => {
+  audio.useDefaultTrack();
+  updateMusicPill();
+});
+
+btnResetMusic.addEventListener('click', () => {
+  audio.stop();
+  updateMusicPill();
+});
+
+function setSimulated(g) {
+  simulatedGesture = g === GESTURES.NONE ? null : g;
+  if (g === GESTURES.LIKE) {
+    triggerLikeGesture({ x: 0.5, y: 0.55 });
+  }
+}
+
+document.querySelectorAll('[data-sim]').forEach((btn) => {
+  btn.addEventListener('click', () => setSimulated(btn.dataset.sim));
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === '1') setSimulated(GESTURES.LIKE);
+  if (e.key === '2') setSimulated(GESTURES.DISLIKE);
+  if (e.key === '3') setSimulated(GESTURES.LOVE);
+  if (e.key === '4') setSimulated(GESTURES.METAL);
+  if (e.key === '0') setSimulated(GESTURES.NONE);
+  if (e.key.toLowerCase() === 'b') toggleBoxes();
+  if (e.key === 'Escape' && !previewModal.classList.contains('hidden')) {
+    previewModal.classList.add('hidden');
+    previewVideo.pause();
+  }
+});
+
+async function startRecordingFlow() {
+  if (chkCountdown.checked) {
+    countdownOverlay.classList.remove('hidden');
+    for (let n = 3; n >= 1; n -= 1) {
+      countdownOverlay.textContent = String(n);
+      await new Promise((r) => setTimeout(r, 750));
+    }
+    countdownOverlay.classList.add('hidden');
+  }
+
+  const audioStream = audio.getRecordingAudioStream();
+  recorder.start(canvas, audioStream);
+  btnRecord.classList.add('recording');
+  recBadge.classList.remove('hidden');
+  recordHint.textContent = 'Merekam... Tekan lagi untuk Stop';
+}
+
+async function stopRecordingFlow() {
+  const result = await recorder.stop();
+  btnRecord.classList.remove('recording');
+  recBadge.classList.add('hidden');
+  recordHint.textContent = 'Tekan untuk Rekam Layar';
+
+  if (result) {
+    if (lastPreviewUrl) URL.revokeObjectURL(lastPreviewUrl);
+    lastPreviewUrl = result.url;
+    previewVideo.src = result.url;
+    btnDownload.href = result.url;
+    btnDownload.download = `kau-goreskan.${result.ext}`;
+    previewModal.classList.remove('hidden');
+  }
+}
+
+btnRecord.addEventListener('click', () => {
+  if (recorder.isRecording) {
+    stopRecordingFlow();
+  } else {
+    startRecordingFlow();
+  }
+});
+
+btnCloseModal.addEventListener('click', () => {
+  previewModal.classList.add('hidden');
+  previewVideo.pause();
+});
+
+// Boot
+updateMusicPill();
+startCamera();
+requestAnimationFrame(runLoop);
