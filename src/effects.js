@@ -571,86 +571,92 @@ export class EffectsRenderer {
     ctx.fill();
   }
 
-  /* ---------------- METAL OPTION 2: 3D FORWARD LASER (SINGLE COLOR + DARK SILHOUETTE) ---------------- */
+  /* ---------------- METAL OPTION 2: VERTICAL LASER SCANNER (BOTTOM -> TOP AT CAMERA) ---------------- */
   _renderLaser3D(ctx, width, height, video, segmenter, dt, nowSec, energy, bins, zoom, sx, sy) {
-    const laserCol = '#ff1a3c'; // Single pure crimson-red laser color
-    const laserCore = '#ffd6de';
+    const laserCol = '#ff1a3c';
+    const laserCore = '#ffdbe2';
 
     // 1. Darken everything outside the laser heavily
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 2, 6, 0.86)';
+    ctx.fillStyle = 'rgba(2, 2, 6, 0.88)';
     ctx.fillRect(0, 0, width, height);
 
-    // 2. Laser source behind the person, shooting FORWARD toward the camera lens
-    const srcX = width * 0.5 + Math.sin(nowSec * 0.9) * (width * 0.08);
-    const srcY = height * 0.42 + Math.cos(nowSec * 0.7) * (height * 0.05);
-    const maxR = Math.hypot(width, height) * 0.85;
+    // 2. Vertical Laser Sheet sweeping from BOTTOM -> TOP toward the camera
+    const scanProgress = (nowSec * 0.55) % 1; // 0 = bottom, 1 = top
+    const scanY = height * (0.95 - scanProgress * 0.9);
+    const originX = width * 0.5;
+    const originY = height * 0.52;
 
     ctx.globalCompositeOperation = 'screen';
 
-    // Back-emitter bloom behind person
-    const emitterBloom = ctx.createRadialGradient(srcX, srcY, 4, srcX, srcY, maxR * 0.48);
-    emitterBloom.addColorStop(0, 'rgba(255, 214, 222, 0.85)');
-    emitterBloom.addColorStop(0.18, 'rgba(255, 26, 60, 0.48)');
-    emitterBloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = emitterBloom;
-    ctx.fillRect(0, 0, width, height);
+    // Laser sheet plane (trapezoid widening from behind person toward camera at scanY)
+    const sheetHalfH = 26 + energy * 24;
+    const sheetGrad = ctx.createLinearGradient(0, scanY - sheetHalfH, 0, scanY + sheetHalfH);
+    sheetGrad.addColorStop(0, 'rgba(255, 26, 60, 0)');
+    sheetGrad.addColorStop(0.5, 'rgba(255, 26, 60, 0.55)');
+    sheetGrad.addColorStop(1, 'rgba(255, 26, 60, 0)');
+    ctx.fillStyle = sheetGrad;
+    ctx.beginPath();
+    ctx.moveTo(originX - width * 0.08, originY);
+    ctx.lineTo(originX + width * 0.08, originY);
+    ctx.lineTo(width, scanY + sheetHalfH);
+    ctx.lineTo(0, scanY + sheetHalfH);
+    ctx.closePath();
+    ctx.fill();
 
-    // Forward-projecting volumetric 3D laser beams widening toward the camera
-    const beamCount = 16;
-    for (let i = 0; i < beamCount; i += 1) {
-      const baseAngle = (i / beamCount) * Math.PI * 2 + Math.sin(nowSec * 0.8) * 0.35;
-      const spread = 0.032 + energy * 0.025;
-      const ex1 = srcX + Math.cos(baseAngle - spread) * maxR;
-      const ey1 = srcY + Math.sin(baseAngle - spread) * maxR;
-      const ex2 = srcX + Math.cos(baseAngle + spread) * maxR;
-      const ey2 = srcY + Math.sin(baseAngle + spread) * maxR;
+    // Individual forward-projecting laser rays fanning across the sweeping sheet
+    const rayCount = 15;
+    for (let i = 0; i < rayCount; i += 1) {
+      const t = i / (rayCount - 1);
+      const targetX = t * width;
+      const targetY = scanY + (Math.sin(nowSec * 6 + i) * 6);
 
-      // Volumetric laser cone expanding toward camera
-      const beamGrad = ctx.createRadialGradient(srcX, srcY, 6, srcX, srcY, maxR * 0.9);
-      beamGrad.addColorStop(0, 'rgba(255, 26, 60, 0.75)');
-      beamGrad.addColorStop(0.5, 'rgba(255, 26, 60, 0.22)');
-      beamGrad.addColorStop(1, 'rgba(255, 26, 60, 0)');
-
-      ctx.fillStyle = beamGrad;
+      ctx.strokeStyle = 'rgba(255, 26, 60, 0.72)';
+      ctx.lineWidth = 4 + energy * 3;
       ctx.beginPath();
-      ctx.moveTo(srcX, srcY);
-      ctx.lineTo(ex1, ey1);
-      ctx.lineTo(ex2, ey2);
-      ctx.closePath();
-      ctx.fill();
-
-      // Sharp forward laser core ray
-      const coreX = srcX + Math.cos(baseAngle) * maxR;
-      const coreY = srcY + Math.sin(baseAngle) * maxR;
-      ctx.strokeStyle = laserCore;
-      ctx.globalAlpha = 0.5 + energy * 0.35;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(srcX, srcY);
-      ctx.lineTo(coreX, coreY);
+      ctx.moveTo(originX, originY);
+      ctx.lineTo(targetX, targetY);
       ctx.stroke();
-      ctx.globalAlpha = 1;
+
+      ctx.strokeStyle = laserCore;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(originX, originY);
+      ctx.lineTo(targetX, targetY);
+      ctx.stroke();
     }
+
+    // Bright horizontal anamorphic laser scanline hitting the camera lens
+    const lineGrad = ctx.createLinearGradient(0, scanY - 10, 0, scanY + 10);
+    lineGrad.addColorStop(0, 'rgba(255, 26, 60, 0)');
+    lineGrad.addColorStop(0.5, 'rgba(255, 215, 224, 0.92)');
+    lineGrad.addColorStop(1, 'rgba(255, 26, 60, 0)');
+    ctx.fillStyle = lineGrad;
+    ctx.fillRect(0, scanY - 10, width, 20);
     ctx.restore();
 
     // 3. Segmented Person: heavily darkened silhouette + single-color laser rim aura
     if (segmenter && segmenter.hasMask) {
       segmenter.drawPersonLayer(ctx, video, width, height, zoom, sx, sy, {
         auraColor: laserCol,
-        darkenPerson: 0.72,
+        darkenPerson: 0.74,
       });
     }
 
-    // 4. Subtle forward laser flare grazing across the camera lens
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    const flare = ctx.createRadialGradient(srcX, srcY, 0, srcX, srcY, width * 0.32);
-    flare.addColorStop(0, `rgba(255, 26, 60, ${0.14 + energy * 0.16})`);
-    flare.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = flare;
-    ctx.fillRect(0, 0, width, height);
-    ctx.restore();
+    // 4. Anamorphic lens flare flash when laser sheet sweeps past camera center
+    const centerDist = Math.abs(scanY - height * 0.5) / (height * 0.5);
+    if (centerDist < 0.35) {
+      const intensity = (1 - centerDist / 0.35) * (0.45 + energy * 0.35);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const flare = ctx.createRadialGradient(width * 0.5, scanY, 4, width * 0.5, scanY, width * 0.45);
+      flare.addColorStop(0, `rgba(255, 220, 228, ${intensity})`);
+      flare.addColorStop(0.35, `rgba(255, 26, 60, ${intensity * 0.55})`);
+      flare.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = flare;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
 
     this._drawCornerScubaCats(ctx, width, height, nowSec, energy);
   }

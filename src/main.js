@@ -192,8 +192,8 @@ function runLoop(nowMs) {
 
   if (detected.hands.length > 0 || simulatedGesture) {
     lastHandSeenMs = nowMs;
-  } else if (audio.isPlaying && nowMs - lastHandSeenMs > 850) {
-    // Pause music automatically when no hand/object is detected
+  } else if (!recorder.isRecording && audio.isPlaying && nowMs - lastHandSeenMs > 850) {
+    // Pause music automatically when no hand/object is detected (only when not recording)
     audio.pause();
   }
 
