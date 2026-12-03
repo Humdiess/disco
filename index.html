@@ -18,13 +18,13 @@
           </div>
 
           <div class="mode-group" role="group" aria-label="Mode tampilan">
-            <button type="button" class="btn mode-btn active" data-mode="portrait">
+            <button type="button" class="btn mode-btn" data-mode="portrait">
               Portrait 9:16
             </button>
             <button type="button" class="btn mode-btn" data-mode="landscape">
               Landscape 16:9
             </button>
-            <button type="button" class="btn mode-btn" data-mode="coding">
+            <button type="button" class="btn mode-btn active" data-mode="coding">
               Coding (VS Code)
             </button>
           </div>
@@ -49,9 +49,9 @@
       </header>
 
       <main class="stage-wrap">
-        <div id="stageFrame" class="stage-frame ratio-portrait">
+        <div id="stageFrame" class="stage-frame ratio-landscape">
           <video id="webcam" width="1280" height="720" playsinline muted autoplay hidden></video>
-          <canvas id="fxCanvas" width="720" height="1280"></canvas>
+          <canvas id="fxCanvas" width="1280" height="720"></canvas>
 
           <div id="recBadge" class="rec-badge hidden" aria-live="polite">
             <span class="rec-dot" aria-hidden="true"></span>

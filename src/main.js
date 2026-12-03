@@ -40,7 +40,7 @@ const audio = new AudioEngine();
 const effects = new EffectsRenderer();
 const recorder = new VideoRecorder();
 
-let viewMode = 'portrait'; // 'portrait' | 'landscape' | 'coding'
+let viewMode = 'coding'; // 'portrait' | 'landscape' | 'coding'
 let showBoxes = false;
 let simulatedGesture = null;
 let lastFrameMs = performance.now();
