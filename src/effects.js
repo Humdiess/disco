@@ -571,98 +571,84 @@ export class EffectsRenderer {
     ctx.fill();
   }
 
-  /* ---------------- METAL OPTION 2: 3D LASER RAVE + PERSON AURA ---------------- */
+  /* ---------------- METAL OPTION 2: 3D FORWARD LASER (SINGLE COLOR + DARK SILHOUETTE) ---------------- */
   _renderLaser3D(ctx, width, height, video, segmenter, dt, nowSec, energy, bins, zoom, sx, sy) {
-    const laserColors = ['#00f5d4', '#ff007f', '#38bdf8', '#a855f7'];
-    const activeCol = laserColors[Math.floor(nowSec * 2.5) % laserColors.length];
+    const laserCol = '#ff1a3c'; // Single pure crimson-red laser color
+    const laserCore = '#ffd6de';
 
-    // 1. Darken background dramatically so lasers pop
+    // 1. Darken everything outside the laser heavily
     ctx.save();
-    ctx.fillStyle = 'rgba(3, 4, 14, 0.74)';
+    ctx.fillStyle = 'rgba(2, 2, 6, 0.86)';
     ctx.fillRect(0, 0, width, height);
 
-    // 2. 3D Perspective Laser Tunnel / Floor Grid
-    const vpX = width * 0.5 + Math.sin(nowSec * 1.4) * 28;
-    const vpY = height * 0.46;
+    // 2. Laser source behind the person, shooting FORWARD toward the camera lens
+    const srcX = width * 0.5 + Math.sin(nowSec * 0.9) * (width * 0.08);
+    const srcY = height * 0.42 + Math.cos(nowSec * 0.7) * (height * 0.05);
+    const maxR = Math.hypot(width, height) * 0.85;
+
     ctx.globalCompositeOperation = 'screen';
-    ctx.strokeStyle = activeCol;
-    ctx.lineWidth = 1.4;
 
-    // Radial 3D depth rays from vanishing point
-    const rayCount = 14;
-    for (let i = 0; i < rayCount; i += 1) {
-      const ang = (i / rayCount) * Math.PI * 2 + nowSec * 0.25;
-      const ex = vpX + Math.cos(ang) * Math.max(width, height);
-      const ey = vpY + Math.sin(ang) * Math.max(width, height);
-      ctx.globalAlpha = 0.25 + energy * 0.25;
+    // Back-emitter bloom behind person
+    const emitterBloom = ctx.createRadialGradient(srcX, srcY, 4, srcX, srcY, maxR * 0.48);
+    emitterBloom.addColorStop(0, 'rgba(255, 214, 222, 0.85)');
+    emitterBloom.addColorStop(0.18, 'rgba(255, 26, 60, 0.48)');
+    emitterBloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = emitterBloom;
+    ctx.fillRect(0, 0, width, height);
+
+    // Forward-projecting volumetric 3D laser beams widening toward the camera
+    const beamCount = 16;
+    for (let i = 0; i < beamCount; i += 1) {
+      const baseAngle = (i / beamCount) * Math.PI * 2 + Math.sin(nowSec * 0.8) * 0.35;
+      const spread = 0.032 + energy * 0.025;
+      const ex1 = srcX + Math.cos(baseAngle - spread) * maxR;
+      const ey1 = srcY + Math.sin(baseAngle - spread) * maxR;
+      const ex2 = srcX + Math.cos(baseAngle + spread) * maxR;
+      const ey2 = srcY + Math.sin(baseAngle + spread) * maxR;
+
+      // Volumetric laser cone expanding toward camera
+      const beamGrad = ctx.createRadialGradient(srcX, srcY, 6, srcX, srcY, maxR * 0.9);
+      beamGrad.addColorStop(0, 'rgba(255, 26, 60, 0.75)');
+      beamGrad.addColorStop(0.5, 'rgba(255, 26, 60, 0.22)');
+      beamGrad.addColorStop(1, 'rgba(255, 26, 60, 0)');
+
+      ctx.fillStyle = beamGrad;
       ctx.beginPath();
-      ctx.moveTo(vpX, vpY);
-      ctx.lineTo(ex, ey);
+      ctx.moveTo(srcX, srcY);
+      ctx.lineTo(ex1, ey1);
+      ctx.lineTo(ex2, ey2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sharp forward laser core ray
+      const coreX = srcX + Math.cos(baseAngle) * maxR;
+      const coreY = srcY + Math.sin(baseAngle) * maxR;
+      ctx.strokeStyle = laserCore;
+      ctx.globalAlpha = 0.5 + energy * 0.35;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(srcX, srcY);
+      ctx.lineTo(coreX, coreY);
       ctx.stroke();
+      ctx.globalAlpha = 1;
     }
-
-    // Expanding 3D perspective rings/frames
-    for (let z = 0; z < 5; z += 1) {
-      const t = ((nowSec * 0.9 + z * 0.2) % 1);
-      const scale = t * t;
-      const rw = width * scale * 1.25;
-      const rh = height * scale * 1.25;
-      ctx.globalAlpha = (1 - t) * (0.45 + energy * 0.35);
-      ctx.strokeStyle = laserColors[(z + Math.floor(nowSec * 2)) % laserColors.length];
-      ctx.lineWidth = 1.5 + scale * 2.5;
-      ctx.strokeRect(vpX - rw * 0.5, vpY - rh * 0.5, rw, rh);
-    }
-
-    // 3. Sharp Volumetric 3D Laser Beams with white-hot core
-    const emitters = [
-      { x: 0, y: height * 0.15, base: 0.45 },
-      { x: width, y: height * 0.15, base: Math.PI - 0.45 },
-      { x: width * 0.25, y: 0, base: Math.PI * 0.52 },
-      { x: width * 0.75, y: 0, base: Math.PI * 0.48 },
-    ];
-    emitters.forEach((em, idx) => {
-      const col = laserColors[(idx + Math.floor(nowSec * 3)) % laserColors.length];
-      for (let b = -1; b <= 1; b += 1) {
-        const ang = em.base + Math.sin(nowSec * (2.6 + idx * 0.3) + b * 0.6) * 0.42;
-        const len = Math.max(width, height) * 1.35;
-        const tx = em.x + Math.cos(ang) * len;
-        const ty = em.y + Math.sin(ang) * len;
-
-        // Outer neon laser glow
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.42 + energy * 0.4;
-        ctx.lineWidth = 7 + energy * 5;
-        ctx.beginPath();
-        ctx.moveTo(em.x, em.y);
-        ctx.lineTo(tx, ty);
-        ctx.stroke();
-
-        // White-hot laser core
-        ctx.strokeStyle = '#ffffff';
-        ctx.globalAlpha = 0.85;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(em.x, em.y);
-        ctx.lineTo(tx, ty);
-        ctx.stroke();
-      }
-    });
     ctx.restore();
 
-    this._drawEqualizer(ctx, width, height, nowSec, bins);
-
-    // 4. Segmented Person (dimmed silhouette) + Neon Laser Aura around person!
+    // 3. Segmented Person: heavily darkened silhouette + single-color laser rim aura
     if (segmenter && segmenter.hasMask) {
       segmenter.drawPersonLayer(ctx, video, width, height, zoom, sx, sy, {
-        auraColor: activeCol,
-        darkenPerson: 0.42,
+        auraColor: laserCol,
+        darkenPerson: 0.72,
       });
     }
 
-    // 5. Subtle laser atmospheric tint over person
+    // 4. Subtle forward laser flare grazing across the camera lens
     ctx.save();
-    ctx.fillStyle = activeCol;
-    ctx.globalAlpha = 0.08 + energy * 0.12;
+    ctx.globalCompositeOperation = 'screen';
+    const flare = ctx.createRadialGradient(srcX, srcY, 0, srcX, srcY, width * 0.32);
+    flare.addColorStop(0, `rgba(255, 26, 60, ${0.14 + energy * 0.16})`);
+    flare.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = flare;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
 
