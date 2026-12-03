@@ -160,6 +160,7 @@ export class GestureTracker {
   constructor() {
     this.landmarker = null;
     this.lastVideoTime = -1;
+    this.lastDetectMs = 0;
     this.stableGesture = GESTURES.NONE;
     this.noneCount = 0;
     this.lastOrigin = { x: 0.5, y: 0.5 };
@@ -192,7 +193,7 @@ export class GestureTracker {
       };
     }
 
-    if (video.currentTime === this.lastVideoTime) {
+    if (video.currentTime === this.lastVideoTime || nowMs - this.lastDetectMs < 50) {
       return {
         gesture: this.stableGesture,
         origin: this.lastOrigin,
@@ -201,6 +202,7 @@ export class GestureTracker {
       };
     }
     this.lastVideoTime = video.currentTime;
+    this.lastDetectMs = nowMs;
 
     const result = this.landmarker.detectForVideo(video, nowMs);
     const raw = classifyHands(result.landmarks);

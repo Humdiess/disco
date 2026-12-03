@@ -54,6 +54,9 @@ export class EffectsRenderer {
 
     this.sceneCanvas = document.createElement('canvas');
     this.sceneCtx = this.sceneCanvas.getContext('2d');
+    this.vscodeBgCanvas = document.createElement('canvas');
+    this.vscodeBgCtx = this.vscodeBgCanvas.getContext('2d');
+    this.vscodeDirty = true;
     this.terminalLogs = [
       '[INFO] Initializing MediaPipe Hands & SelfieSegmenter...',
       '[INFO] Audio armed. Show LIKE (thumbs up) to start music.',
@@ -83,6 +86,7 @@ export class EffectsRenderer {
     if (this.terminalLogs.length > 5) {
       this.terminalLogs.shift();
     }
+    this.vscodeDirty = true;
   }
 
   /**
@@ -92,8 +96,8 @@ export class EffectsRenderer {
     this._recordTerminalLog(state.gesture);
 
     if (state.viewMode === 'coding') {
-      const winW = 760;
-      const winH = 440;
+      const winW = Math.round(width * 0.58);
+      const winH = Math.round(height * 0.6);
       if (this.sceneCanvas.width !== winW || this.sceneCanvas.height !== winH) {
         this.sceneCanvas.width = winW;
         this.sceneCanvas.height = winH;
@@ -140,7 +144,7 @@ export class EffectsRenderer {
     if (gesture === GESTURES.LOVE) {
       const hx = (1 - origin.x) * width;
       const hy = origin.y * height;
-      this._spawnHearts(hx, hy, 6);
+      this._spawnHearts(hx, hy, 3);
     }
     this._updateAndDrawHearts(ctx, dt);
 
@@ -302,7 +306,7 @@ export class EffectsRenderer {
     ctx.fillStyle = 'rgba(10, 20, 42, 0.44)';
     ctx.fillRect(0, 0, width, height);
 
-    while (this.rainDrops.length < 190) {
+    while (this.rainDrops.length < 95) {
       this.rainDrops.push({
         x: Math.random() * (width + 120) - 60,
         y: Math.random() * height,
@@ -368,10 +372,16 @@ export class EffectsRenderer {
       }
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = `rgba(210, 235, 255, ${b.life})`;
-      ctx.shadowColor = '#7dd3fc';
-      ctx.shadowBlur = 22;
-      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = `rgba(125, 211, 252, ${b.life * 0.55})`;
+      ctx.lineWidth = 7;
+      for (const seg of b.segments) {
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(225, 242, 255, ${b.life})`;
+      ctx.lineWidth = 2.5;
       for (const seg of b.segments) {
         ctx.beginPath();
         ctx.moveTo(seg.x1, seg.y1);
@@ -435,8 +445,8 @@ export class EffectsRenderer {
         color: HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)],
       });
     }
-    if (this.hearts.length > 280) {
-      this.hearts.splice(0, this.hearts.length - 280);
+    if (this.hearts.length > 120) {
+      this.hearts.splice(0, this.hearts.length - 120);
     }
   }
 
@@ -457,9 +467,7 @@ export class EffectsRenderer {
       ctx.save();
       ctx.translate(h.x, h.y);
       ctx.rotate(h.rot);
-      ctx.globalAlpha = Math.min(1, h.life * 1.3);
-      ctx.shadowColor = h.color;
-      ctx.shadowBlur = 14;
+      ctx.globalAlpha = Math.min(1, h.life * 1.25);
       ctx.fillStyle = h.color;
       this._drawHeartShape(ctx, h.size);
       ctx.restore();
@@ -554,7 +562,7 @@ export class EffectsRenderer {
   }
 
   _updateAndDrawBokeh(ctx, width, height, dt, nowSec) {
-    while (this.bokeh.length < 22) {
+    while (this.bokeh.length < 10) {
       this.bokeh.push({
         x: Math.random() * width,
         y: Math.random() * height,
@@ -592,8 +600,6 @@ export class EffectsRenderer {
     ctx.lineTo(cx, cy - r);
     ctx.stroke();
 
-    ctx.shadowColor = '#ffffff';
-    ctx.shadowBlur = 22;
     ctx.fillStyle = '#d4d4e8';
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -622,7 +628,7 @@ export class EffectsRenderer {
 
   _updateAndDrawConfetti(ctx, width, height, dt, spawnActive) {
     if (spawnActive) {
-      while (this.confetti.length < 110) {
+      while (this.confetti.length < 55) {
         this.confetti.push({
           x: Math.random() * width,
           y: -15 - Math.random() * 80,
@@ -678,8 +684,43 @@ export class EffectsRenderer {
     ctx.restore();
   }
 
-  /* ---------------- CODING MODE: VS CODE (MATCHING USER UI) + PYTHON WINDOW ---------------- */
+  /* ---------------- CODING MODE: VS CODE (CACHED FOR LOW-END SPEED) + PYTHON WINDOW ---------------- */
   _renderCodingDesktop(ctx, width, height, sceneCanvas, state) {
+    if (
+      this.vscodeBgCanvas.width !== width ||
+      this.vscodeBgCanvas.height !== height ||
+      this.vscodeDirty
+    ) {
+      this.vscodeBgCanvas.width = width;
+      this.vscodeBgCanvas.height = height;
+      this._paintVsCodeBackdrop(this.vscodeBgCtx, width, height, state);
+      this.vscodeDirty = false;
+    }
+
+    ctx.drawImage(this.vscodeBgCanvas, 0, 0);
+
+    // 2. Foreground Floating Python OpenCV Window
+    const winW = sceneCanvas.width;
+    const winH = sceneCanvas.height;
+    const winX = width - winW - 20;
+    const winY = 56;
+
+    ctx.fillStyle = '#202124';
+    ctx.fillRect(winX, winY - 28, winW, winH + 28);
+    ctx.strokeStyle = '#3f424e';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(winX, winY - 28, winW, winH + 28);
+
+    ctx.fillStyle = '#e5e7eb';
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText('Kau goreskan (Python OpenCV)', winX + 12, winY - 9);
+    ctx.fillStyle = '#9ca3af';
+    ctx.fillText('—    □    ×', winX + winW - 64, winY - 9);
+
+    ctx.drawImage(sceneCanvas, winX, winY, winW, winH);
+  }
+
+  _paintVsCodeBackdrop(ctx, width, height, state) {
     // 1. VS Code Background Shell (Shoji Night dark palette matching screenshot)
     ctx.fillStyle = '#0f1117';
     ctx.fillRect(0, 0, width, height);
@@ -888,32 +929,6 @@ export class EffectsRenderer {
       width - 510,
       height - 7
     );
-
-    // 2. Foreground Floating Python OpenCV Window
-    const winW = 735;
-    const winH = 425;
-    const winX = width - winW - 24;
-    const winY = 64;
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
-    ctx.shadowBlur = 30;
-    ctx.fillStyle = '#202124';
-    ctx.fillRect(winX, winY - 30, winW, winH + 30);
-    ctx.restore();
-
-    ctx.fillStyle = '#202124';
-    ctx.fillRect(winX, winY - 30, winW, 30);
-    ctx.strokeStyle = '#3f424e';
-    ctx.strokeRect(winX, winY - 30, winW, winH + 30);
-
-    ctx.fillStyle = '#e5e7eb';
-    ctx.font = '12px system-ui, sans-serif';
-    ctx.fillText('Kau goreskan (Python OpenCV)', winX + 12, winY - 10);
-    ctx.fillStyle = '#9ca3af';
-    ctx.fillText('—    □    ×', winX + winW - 64, winY - 10);
-
-    ctx.drawImage(sceneCanvas, winX, winY, winW, winH);
   }
 
   _drawActivityIcons(ctx) {

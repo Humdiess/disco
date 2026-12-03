@@ -12,6 +12,7 @@ export class PersonSegmenter {
   constructor() {
     this.segmenter = null;
     this.lastVideoTime = -1;
+    this.lastSegMs = 0;
     this.maskCanvas = document.createElement('canvas');
     this.maskCtx = this.maskCanvas.getContext('2d');
     this.personCanvas = document.createElement('canvas');
@@ -40,10 +41,11 @@ export class PersonSegmenter {
     if (!this.segmenter || !video || video.readyState < 2) {
       return false;
     }
-    if (video.currentTime === this.lastVideoTime) {
+    if (video.currentTime === this.lastVideoTime || nowMs - this.lastSegMs < 66) {
       return this.hasMask;
     }
     this.lastVideoTime = video.currentTime;
+    this.lastSegMs = nowMs;
 
     const result = this.segmenter.segmentForVideo(video, nowMs);
     const masks = result.confidenceMasks;
@@ -81,39 +83,40 @@ export class PersonSegmenter {
   }
 
   /**
-   * Draws only the segmented person (mirrored + cover-cropped) onto targetCtx.
+   * Draws only the segmented person (mirrored + cover-cropped) at 0.5x scale for low-end speed.
    */
   drawPersonLayer(targetCtx, video, cw, ch, zoom, sx, sy) {
     if (!this.hasMask || !video || video.readyState < 2) return;
 
-    if (this.personCanvas.width !== cw || this.personCanvas.height !== ch) {
-      this.personCanvas.width = cw;
-      this.personCanvas.height = ch;
+    const pw = Math.max(160, Math.floor(cw * 0.5));
+    const ph = Math.max(160, Math.floor(ch * 0.5));
+
+    if (this.personCanvas.width !== pw || this.personCanvas.height !== ph) {
+      this.personCanvas.width = pw;
+      this.personCanvas.height = ph;
     }
 
-    const vw = video.videoWidth || 1280;
-    const vh = video.videoHeight || 720;
-    const scale = Math.max(cw / vw, ch / vh) * zoom;
+    const vw = video.videoWidth || 640;
+    const vh = video.videoHeight || 480;
+    const scale = Math.max(pw / vw, ph / vh) * zoom;
     const dw = vw * scale;
     const dh = vh * scale;
-    const dx = (cw - dw) * 0.5 + sx;
-    const dy = (ch - dh) * 0.5 + sy;
+    const dx = (pw - dw) * 0.5 + sx * 0.5;
+    const dy = (ph - dh) * 0.5 + sy * 0.5;
 
     const pCtx = this.personCtx;
-    pCtx.clearRect(0, 0, cw, ch);
+    pCtx.clearRect(0, 0, pw, ph);
 
-    // Draw mirrored mask
     pCtx.save();
     pCtx.globalCompositeOperation = 'source-over';
-    pCtx.translate(cw, 0);
+    pCtx.translate(pw, 0);
     pCtx.scale(-1, 1);
-    pCtx.drawImage(this.maskCanvas, cw - dx - dw, dy, dw, dh);
+    pCtx.drawImage(this.maskCanvas, pw - dx - dw, dy, dw, dh);
 
-    // Keep only video pixels inside the person mask
     pCtx.globalCompositeOperation = 'source-in';
-    pCtx.drawImage(video, cw - dx - dw, dy, dw, dh);
+    pCtx.drawImage(video, pw - dx - dw, dy, dw, dh);
     pCtx.restore();
 
-    targetCtx.drawImage(this.personCanvas, 0, 0);
+    targetCtx.drawImage(this.personCanvas, 0, 0, cw, ch);
   }
 }

@@ -1,9 +1,7 @@
 /**
  * AudioEngine:
- * - Uses /lagu.mp3 (public/lagu.mp3) as the default track.
- * - Supports user-uploaded MP3/WAV/OGG files.
- * - Full music player controls: play, pause, seek, volume, mute, restart.
- * - Routes audio to speakers, AnalyserNode (for disco visuals), and MediaStreamDestination (for recording).
+ * - Decodes /lagu.mp3 (or uploaded audio file) into an AudioBuffer and plays via AudioBufferSourceNode.
+ * - Pure Web Audio PCM routing guarantees MediaRecorder captures audio reliably on all browsers.
  */
 export class AudioEngine {
   constructor() {
@@ -13,16 +11,18 @@ export class AudioEngine {
     this.recordDest = null;
     this.freqData = null;
 
+    this.audioBuffer = null;
+    this.bufferSource = null;
+    this.loadingPromise = null;
+
     this.isPlaying = false;
     this.mode = 'default'; // 'default' | 'custom'
     this.trackName = 'lagu.mp3';
     this.volume = 0.9;
     this.muted = false;
 
-    this.audioEl = null;
-    this.mediaSource = null;
-    this.customObjectUrl = null;
-    this.currentSrc = '';
+    this.offsetTime = 0;
+    this.startedAtCtx = 0;
     this.keepAliveStarted = false;
   }
 
@@ -47,8 +47,8 @@ export class AudioEngine {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
     }
-    if (!this.currentSrc) {
-      this._ensureAudioElement('/lagu.mp3');
+    if (!this.audioBuffer && !this.loadingPromise) {
+      this.loadUrl('/lagu.mp3', 'lagu.mp3', 'default');
     }
   }
 
@@ -63,20 +63,45 @@ export class AudioEngine {
     this.keepAliveStarted = true;
   }
 
-  _ensureAudioElement(src) {
-    if (!this.audioEl) {
-      this.audioEl = new Audio(src);
-      this.audioEl.loop = true;
-      this.audioEl.preload = 'auto';
-      this.audioEl.crossOrigin = 'anonymous';
-      this.mediaSource = this.ctx.createMediaElementSource(this.audioEl);
-      this.mediaSource.connect(this.masterGain);
-      this.currentSrc = src;
-    } else if (this.currentSrc !== src) {
-      this.audioEl.src = src;
-      this.audioEl.load();
-      this.currentSrc = src;
-    }
+  async loadUrl(url, name, mode = 'default') {
+    this.ensureContext();
+    this.trackName = name;
+    this.mode = mode;
+    this.loadingPromise = fetch(url)
+      .then((res) => res.arrayBuffer())
+      .then((buf) => this.ctx.decodeAudioData(buf))
+      .then((decoded) => {
+        this.audioBuffer = decoded;
+        this.offsetTime = 0;
+        return decoded;
+      })
+      .catch(() => null);
+    return this.loadingPromise;
+  }
+
+  async setCustomFile(file) {
+    this.stop();
+    this.ensureContext();
+    this.trackName = file.name;
+    this.mode = 'custom';
+    this.audioBuffer = null;
+    this.loadingPromise = file
+      .arrayBuffer()
+      .then((buf) => this.ctx.decodeAudioData(buf))
+      .then((decoded) => {
+        this.audioBuffer = decoded;
+        this.offsetTime = 0;
+        return decoded;
+      })
+      .catch(() => null);
+    return this.loadingPromise;
+  }
+
+  async useDefaultTrack() {
+    this.stop();
+    this.audioBuffer = null;
+    this.loadingPromise = null;
+    return this.loadUrl('/lagu.mp3', 'lagu.mp3', 'default');
   }
 
   getRecordingAudioStream() {
@@ -84,54 +109,66 @@ export class AudioEngine {
     return this.recordDest.stream;
   }
 
-  async setCustomFile(file) {
-    this.stop();
-    this.ensureContext();
-
-    if (this.customObjectUrl) {
-      URL.revokeObjectURL(this.customObjectUrl);
+  _stopSourceNode() {
+    if (this.bufferSource) {
+      try {
+        this.bufferSource.onended = null;
+        this.bufferSource.stop();
+        this.bufferSource.disconnect();
+      } catch {
+        // Ignore already-stopped source
+      }
+      this.bufferSource = null;
     }
-    this.customObjectUrl = URL.createObjectURL(file);
-    this._ensureAudioElement(this.customObjectUrl);
-    this.mode = 'custom';
-    this.trackName = file.name;
   }
 
-  useDefaultTrack() {
-    this.stop();
+  async _startFromOffset(offset) {
     this.ensureContext();
-    this._ensureAudioElement('/lagu.mp3');
-    this.mode = 'default';
-    this.trackName = 'lagu.mp3';
+    if (!this.audioBuffer && this.loadingPromise) {
+      await this.loadingPromise;
+    }
+    if (!this.audioBuffer) {
+      this.isPlaying = false;
+      return;
+    }
+
+    this._stopSourceNode();
+    const dur = this.audioBuffer.duration || 1;
+    const clamped = ((offset % dur) + dur) % dur;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.audioBuffer;
+    src.loop = true;
+    src.connect(this.masterGain);
+    src.start(0, clamped);
+
+    this.bufferSource = src;
+    this.offsetTime = clamped;
+    this.startedAtCtx = this.ctx.currentTime;
+    this.isPlaying = true;
   }
 
-  /**
-   * Called when LIKE gesture is detected. Starts music from beginning if idle.
-   */
   triggerStart() {
     if (this.isPlaying) return false;
-    this.ensureContext();
     this.isPlaying = true;
-    this.audioEl.currentTime = 0;
-    this.audioEl.play().catch(() => {
-      this.isPlaying = false;
-    });
+    this._startFromOffset(0);
     return true;
   }
 
   play() {
-    this.ensureContext();
+    if (this.isPlaying) return;
     this.isPlaying = true;
-    this.audioEl.play().catch(() => {
-      this.isPlaying = false;
-    });
+    this._startFromOffset(this.offsetTime);
   }
 
   pause() {
-    this.isPlaying = false;
-    if (this.audioEl) {
-      this.audioEl.pause();
+    if (!this.isPlaying) return;
+    if (this.ctx && this.audioBuffer) {
+      const elapsed = this.ctx.currentTime - this.startedAtCtx;
+      this.offsetTime = (this.offsetTime + elapsed) % (this.audioBuffer.duration || 1);
     }
+    this._stopSourceNode();
+    this.isPlaying = false;
   }
 
   togglePlay() {
@@ -143,17 +180,17 @@ export class AudioEngine {
   }
 
   stop() {
+    this._stopSourceNode();
     this.isPlaying = false;
-    if (this.audioEl) {
-      this.audioEl.pause();
-      this.audioEl.currentTime = 0;
-    }
+    this.offsetTime = 0;
   }
 
   seek(seconds) {
-    this.ensureContext();
-    if (this.audioEl && Number.isFinite(seconds)) {
-      this.audioEl.currentTime = Math.max(0, seconds);
+    if (!Number.isFinite(seconds)) return;
+    const next = Math.max(0, seconds);
+    this.offsetTime = next;
+    if (this.isPlaying) {
+      this._startFromOffset(next);
     }
   }
 
@@ -176,8 +213,11 @@ export class AudioEngine {
   }
 
   getPlayerState() {
-    const currentTime = this.audioEl ? this.audioEl.currentTime : 0;
-    const duration = this.audioEl && Number.isFinite(this.audioEl.duration) ? this.audioEl.duration : 0;
+    const duration = this.audioBuffer ? this.audioBuffer.duration : 0;
+    let currentTime = this.offsetTime;
+    if (this.isPlaying && this.ctx && duration > 0) {
+      currentTime = (this.offsetTime + (this.ctx.currentTime - this.startedAtCtx)) % duration;
+    }
     return {
       isPlaying: this.isPlaying,
       currentTime,

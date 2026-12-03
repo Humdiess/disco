@@ -125,13 +125,13 @@ function setViewMode(nextMode) {
   });
 
   if (nextMode === 'portrait') {
-    canvas.width = 720;
-    canvas.height = 1280;
+    canvas.width = 540;
+    canvas.height = 960;
     stageFrame.classList.add('ratio-portrait');
     stageFrame.classList.remove('ratio-landscape');
   } else {
-    canvas.width = 1280;
-    canvas.height = 720;
+    canvas.width = 960;
+    canvas.height = 540;
     stageFrame.classList.remove('ratio-portrait');
     stageFrame.classList.add('ratio-landscape');
   }
@@ -150,7 +150,7 @@ async function startCamera() {
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
       audio: false,
     });
     video.srcObject = stream;
@@ -320,6 +320,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 async function startRecordingFlow() {
+  audio.ensureContext();
   if (chkCountdown.checked) {
     countdownOverlay.classList.remove('hidden');
     for (let n = 3; n >= 1; n -= 1) {
