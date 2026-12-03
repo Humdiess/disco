@@ -575,101 +575,101 @@ export class EffectsRenderer {
     ctx.fill();
   }
 
-  /* ---------------- METAL OPTION 2: CROSSING VOLUMETRIC LASERS + CLUB SMOKE ---------------- */
+  /* ---------------- METAL OPTION 2: TIKTOK RED LASER CURTAIN + SMOKE (REFERENCE MATCH) ---------------- */
   _renderLaser3D(ctx, width, height, video, segmenter, dt, nowSec, energy, bins, zoom, sx, sy) {
-    const raveColors = ['#ff1a4b', '#a855f7', '#00f5d4', '#ff2e93', '#38bdf8'];
-    const mainCol = raveColors[Math.floor(nowSec * 1.6) % raveColors.length];
-
-    // 1. Dark smoky club atmosphere
+    // 1. Darken the room backdrop (moody, not pitch black)
     ctx.save();
-    ctx.fillStyle = 'rgba(4, 3, 12, 0.76)';
+    ctx.fillStyle = 'rgba(14, 4, 6, 0.58)';
     ctx.fillRect(0, 0, width, height);
 
     ctx.globalCompositeOperation = 'screen';
 
-    // 2. Drifting club smoke / fog puffs illuminated by party lights
-    this._updateAndDrawSmoke(ctx, width, height, dt, nowSec, raveColors, energy);
-
-    // 3. Crossing volumetric laser cones (wide soft shafts, NO stiff 1px stick lines)
-    const emitters = [
-      { x: -20, y: -20, baseAng: 0.65, speed: 1.35 },
-      { x: width + 20, y: -20, baseAng: Math.PI - 0.65, speed: -1.45 },
-      { x: -20, y: height * 0.65, baseAng: -0.38, speed: 1.7 },
-      { x: width + 20, y: height * 0.65, baseAng: Math.PI + 0.38, speed: -1.6 },
-      { x: width * 0.5, y: -25, baseAng: Math.PI * 0.5, speed: 1.15 },
+    // 2. Sweeping & crossing 3D Laser Sheets (wedges with glowing red/white edges) BEHIND person
+    const planes = [
+      // Left-sweeping laser plane
+      {
+        ox: width * 0.42,
+        oy: height * 0.56,
+        ang1: Math.PI + 0.35 + Math.sin(nowSec * 1.1) * 0.32,
+        ang2: Math.PI - 0.18 + Math.cos(nowSec * 0.9) * 0.25,
+      },
+      // Right-sweeping laser plane (classic V / fan opening to right)
+      {
+        ox: width * 0.54,
+        oy: height * 0.5,
+        ang1: -0.78 + Math.sin(nowSec * 1.25 + 1.2) * 0.35,
+        ang2: -0.15 + Math.cos(nowSec * 1.05 + 0.7) * 0.28,
+      },
+      // Crossing upper-right / vertical-sweeping plane
+      {
+        ox: width * 0.5,
+        oy: height * 0.58,
+        ang1: -0.45 + Math.sin(nowSec * 0.85 + 2.4) * 0.4,
+        ang2: 0.22 + Math.sin(nowSec * 1.15 + 0.4) * 0.28,
+      },
     ];
-    const len = Math.hypot(width, height) * 1.25;
 
-    emitters.forEach((em, eIdx) => {
-      const col = raveColors[(eIdx + Math.floor(nowSec * 1.9)) % raveColors.length];
-      const beamCount = 4;
+    const reach = Math.hypot(width, height) * 1.15;
+    for (const p of planes) {
+      const x1 = p.ox + Math.cos(p.ang1) * reach;
+      const y1 = p.oy + Math.sin(p.ang1) * reach;
+      const x2 = p.ox + Math.cos(p.ang2) * reach;
+      const y2 = p.oy + Math.sin(p.ang2) * reach;
 
-      for (let b = 0; b < beamCount; b += 1) {
-        const wave =
-          Math.sin(nowSec * em.speed + b * 0.9 + eIdx) * 0.42 +
-          Math.cos(nowSec * 0.8 + b * 1.3) * 0.18;
-        const ang = em.baseAng + (b - 1.5) * 0.22 + wave;
+      // Translucent red laser sheet fill
+      const sheetGrad = ctx.createRadialGradient(p.ox, p.oy, 10, p.ox, p.oy, reach * 0.75);
+      sheetGrad.addColorStop(0, `rgba(255, 32, 42, ${0.34 + energy * 0.18})`);
+      sheetGrad.addColorStop(0.55, `rgba(255, 24, 38, ${0.18 + energy * 0.1})`);
+      sheetGrad.addColorStop(1, 'rgba(255, 20, 30, 0.04)');
+      ctx.fillStyle = sheetGrad;
+      ctx.beginPath();
+      ctx.moveTo(p.ox, p.oy);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.closePath();
+      ctx.fill();
 
-        // Wide outer volumetric haze cone
-        const outerSpread = 0.08 + energy * 0.05;
-        const ox1 = em.x + Math.cos(ang - outerSpread) * len;
-        const oy1 = em.y + Math.sin(ang - outerSpread) * len;
-        const ox2 = em.x + Math.cos(ang + outerSpread) * len;
-        const oy2 = em.y + Math.sin(ang + outerSpread) * len;
-
-        const outerGrad = ctx.createRadialGradient(em.x, em.y, 12, em.x, em.y, len * 0.9);
-        outerGrad.addColorStop(0, `${col}99`);
-        outerGrad.addColorStop(0.45, `${col}36`);
-        outerGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = outerGrad;
+      // Razor-sharp glowing laser edges on both sides of the sheet
+      const drawLaserEdge = (tx, ty) => {
+        ctx.strokeStyle = 'rgba(255, 28, 40, 0.62)';
+        ctx.lineWidth = 10 + energy * 4;
         ctx.beginPath();
-        ctx.moveTo(em.x, em.y);
-        ctx.lineTo(ox1, oy1);
-        ctx.lineTo(ox2, oy2);
-        ctx.closePath();
-        ctx.fill();
+        ctx.moveTo(p.ox, p.oy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
 
-        // Bright inner volumetric shaft (replaces ugly 1px line)
-        const innerSpread = 0.018 + energy * 0.012;
-        const ix1 = em.x + Math.cos(ang - innerSpread) * len;
-        const iy1 = em.y + Math.sin(ang - innerSpread) * len;
-        const ix2 = em.x + Math.cos(ang + innerSpread) * len;
-        const iy2 = em.y + Math.sin(ang + innerSpread) * len;
-
-        const innerGrad = ctx.createRadialGradient(em.x, em.y, 6, em.x, em.y, len * 0.78);
-        innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.75)');
-        innerGrad.addColorStop(0.35, `${col}cc`);
-        innerGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = innerGrad;
+        ctx.strokeStyle = 'rgba(255, 95, 95, 0.9)';
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(em.x, em.y);
-        ctx.lineTo(ix1, iy1);
-        ctx.lineTo(ix2, iy2);
-        ctx.closePath();
-        ctx.fill();
-      }
-    });
+        ctx.moveTo(p.ox, p.oy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
 
-    this._updateAndDrawBokeh(ctx, width, height, dt, nowSec);
+        ctx.strokeStyle = 'rgba(255, 236, 236, 0.96)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(p.ox, p.oy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+      };
+
+      drawLaserEdge(x1, y1);
+      drawLaserEdge(x2, y2);
+    }
     ctx.restore();
 
-    this._drawEqualizer(ctx, width, height, nowSec, bins);
-
-    // 4. Segmented Person: moody club silhouette + dynamic neon laser aura
+    // 3. Segmented Person in front of laser sheets (natural lighting + soft rim glow)
     if (segmenter && segmenter.hasMask) {
       segmenter.drawPersonLayer(ctx, video, width, height, zoom, sx, sy, {
-        auraColor: mainCol,
-        darkenPerson: 0.36,
+        auraColor: 'rgba(255, 190, 175, 0.8)',
+        darkenPerson: 0.14,
       });
     }
 
-    // 5. Soft party light wash over the whole scene
+    // 4. Billowing red-tinted club smoke across the lower foreground
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    const washAlpha = 0.08 + energy * 0.14 + (Math.sin(nowSec * 12) > 0.92 ? 0.1 : 0);
-    ctx.fillStyle = mainCol;
-    ctx.globalAlpha = washAlpha;
-    ctx.fillRect(0, 0, width, height);
+    this._updateAndDrawSmoke(ctx, width, height, dt, nowSec, ['#ff2a3c', '#ff5263'], energy);
     ctx.restore();
 
     this._drawCornerScubaCats(ctx, width, height, nowSec, energy);
