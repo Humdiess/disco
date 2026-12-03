@@ -52,6 +52,7 @@ export class EffectsRenderer {
     this.bokeh = [];
     this.likePulses = [];
     this.musicBannerTimer = 0;
+    this.scubaGif = this._loadAnimatedGif('/kicau-mania-scuba-kicau.gif');
 
     this.sceneCanvas = document.createElement('canvas');
     this.sceneCtx = this.sceneCanvas.getContext('2d');
@@ -664,6 +665,8 @@ export class EffectsRenderer {
     ctx.globalAlpha = 0.08 + energy * 0.12;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
+
+    this._drawCornerScubaCats(ctx, width, height, nowSec, energy);
   }
 
   /* ---------------- METAL OPTION 1: LAYERED DISCO STAGE ---------------- */
@@ -741,6 +744,72 @@ export class EffectsRenderer {
     ctx.fillStyle = DISCO_COLORS[colorIdx];
     ctx.globalAlpha = 0.14 + energy * 0.18 + (Math.sin(nowSec * 15) > 0.9 ? 0.08 : 0);
     ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+
+    this._drawCornerScubaCats(ctx, width, height, nowSec, energy);
+  }
+
+  _loadAnimatedGif(url) {
+    const state = { frames: [], totalMs: 0, fallbackImg: null };
+    const img = new Image();
+    img.src = url;
+    state.fallbackImg = img;
+
+    if (typeof ImageDecoder !== 'undefined') {
+      fetch(url)
+        .then((res) => res.arrayBuffer())
+        .then(async (buf) => {
+          const decoder = new ImageDecoder({ data: buf, type: 'image/gif' });
+          await decoder.tracks.ready;
+          const count = decoder.tracks.selectedTrack?.frameCount || 1;
+          for (let i = 0; i < count; i += 1) {
+            const { image } = await decoder.decode({ frameIndex: i });
+            const bitmap = await createImageBitmap(image);
+            const durMs = Math.max(40, Math.round((image.duration || 80000) / 1000));
+            image.close();
+            state.frames.push({ bitmap, durMs });
+            state.totalMs += durMs;
+          }
+          decoder.close();
+        })
+        .catch(() => {});
+    }
+    return state;
+  }
+
+  _getCurrentGifDrawable(nowSec) {
+    const { frames, totalMs, fallbackImg } = this.scubaGif;
+    if (frames.length > 0 && totalMs > 0) {
+      let t = (nowSec * 1000) % totalMs;
+      for (const f of frames) {
+        if (t < f.durMs) return f.bitmap;
+        t -= f.durMs;
+      }
+      return frames[0].bitmap;
+    }
+    if (fallbackImg && fallbackImg.complete && fallbackImg.naturalWidth > 0) {
+      return fallbackImg;
+    }
+    return null;
+  }
+
+  _drawCornerScubaCats(ctx, width, height, nowSec, energy) {
+    const drawable = this._getCurrentGifDrawable(nowSec);
+    if (!drawable) return;
+
+    const size = Math.round(Math.min(width, height) * 0.2);
+    const pad = 14;
+    const bounce = Math.abs(Math.sin(nowSec * 7)) * (4 + energy * 10);
+    const y = height - size - pad - bounce;
+
+    // Bottom-left scuba cat
+    ctx.drawImage(drawable, pad, y, size, size);
+
+    // Bottom-right scuba cat (mirrored inward)
+    ctx.save();
+    ctx.translate(width - pad, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(drawable, 0, 0, size, size);
     ctx.restore();
   }
 
