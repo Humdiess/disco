@@ -571,92 +571,106 @@ export class EffectsRenderer {
     ctx.fill();
   }
 
-  /* ---------------- METAL OPTION 2: VERTICAL LASER SCANNER (BOTTOM -> TOP AT CAMERA) ---------------- */
+  /* ---------------- METAL OPTION 2: FLUID FESTIVAL LASER RAVE PARTY ---------------- */
   _renderLaser3D(ctx, width, height, video, segmenter, dt, nowSec, energy, bins, zoom, sx, sy) {
-    const laserCol = '#ff1a3c';
-    const laserCore = '#ffdbe2';
+    const raveColors = ['#ff1a4b', '#a855f7', '#00f5d4', '#ff2e93', '#38bdf8'];
+    const mainCol = raveColors[Math.floor(nowSec * 1.8) % raveColors.length];
 
-    // 1. Darken everything outside the laser heavily
+    // 1. Dark smoky club atmosphere
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 2, 6, 0.88)';
+    ctx.fillStyle = 'rgba(4, 3, 12, 0.74)';
     ctx.fillRect(0, 0, width, height);
-
-    // 2. Vertical Laser Sheet sweeping from BOTTOM -> TOP toward the camera
-    const scanProgress = (nowSec * 0.55) % 1; // 0 = bottom, 1 = top
-    const scanY = height * (0.95 - scanProgress * 0.9);
-    const originX = width * 0.5;
-    const originY = height * 0.52;
 
     ctx.globalCompositeOperation = 'screen';
 
-    // Laser sheet plane (trapezoid widening from behind person toward camera at scanY)
-    const sheetHalfH = 26 + energy * 24;
-    const sheetGrad = ctx.createLinearGradient(0, scanY - sheetHalfH, 0, scanY + sheetHalfH);
-    sheetGrad.addColorStop(0, 'rgba(255, 26, 60, 0)');
-    sheetGrad.addColorStop(0.5, 'rgba(255, 26, 60, 0.55)');
-    sheetGrad.addColorStop(1, 'rgba(255, 26, 60, 0)');
-    ctx.fillStyle = sheetGrad;
-    ctx.beginPath();
-    ctx.moveTo(originX - width * 0.08, originY);
-    ctx.lineTo(originX + width * 0.08, originY);
-    ctx.lineTo(width, scanY + sheetHalfH);
-    ctx.lineTo(0, scanY + sheetHalfH);
-    ctx.closePath();
-    ctx.fill();
-
-    // Individual forward-projecting laser rays fanning across the sweeping sheet
-    const rayCount = 15;
-    for (let i = 0; i < rayCount; i += 1) {
-      const t = i / (rayCount - 1);
-      const targetX = t * width;
-      const targetY = scanY + (Math.sin(nowSec * 6 + i) * 6);
-
-      ctx.strokeStyle = 'rgba(255, 26, 60, 0.72)';
-      ctx.lineWidth = 4 + energy * 3;
-      ctx.beginPath();
-      ctx.moveTo(originX, originY);
-      ctx.lineTo(targetX, targetY);
-      ctx.stroke();
-
-      ctx.strokeStyle = laserCore;
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(originX, originY);
-      ctx.lineTo(targetX, targetY);
-      ctx.stroke();
+    // 2. Drifting smoky haze clouds catching the lights
+    for (let h = 0; h < 4; h += 1) {
+      const hx = width * (0.2 + h * 0.2) + Math.sin(nowSec * (0.4 + h * 0.15) + h) * 60;
+      const hy = height * (0.35 + (h % 2) * 0.3) + Math.cos(nowSec * 0.5 + h) * 35;
+      const hr = Math.max(width, height) * (0.32 + energy * 0.12);
+      const col = raveColors[(h + Math.floor(nowSec * 1.5)) % raveColors.length];
+      const haze = ctx.createRadialGradient(hx, hy, 10, hx, hy, hr);
+      haze.addColorStop(0, `${col}44`);
+      haze.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, 0, width, height);
     }
 
-    // Bright horizontal anamorphic laser scanline hitting the camera lens
-    const lineGrad = ctx.createLinearGradient(0, scanY - 10, 0, scanY + 10);
-    lineGrad.addColorStop(0, 'rgba(255, 26, 60, 0)');
-    lineGrad.addColorStop(0.5, 'rgba(255, 215, 224, 0.92)');
-    lineGrad.addColorStop(1, 'rgba(255, 26, 60, 0)');
-    ctx.fillStyle = lineGrad;
-    ctx.fillRect(0, scanY - 10, width, 20);
+    // 3. Multiple organic sweeping laser projectors (many overlapping beams)
+    const projectors = [
+      { x: width * 0.12, y: -10, baseAng: Math.PI * 0.38, speed: 1.5 },
+      { x: width * 0.88, y: -10, baseAng: Math.PI * 0.62, speed: -1.7 },
+      { x: width * 0.5, y: height * 0.44, baseAng: 0, full360: true, speed: 1.1 },
+      { x: -10, y: height * 0.72, baseAng: -0.25, speed: 1.9 },
+      { x: width + 10, y: height * 0.72, baseAng: Math.PI + 0.25, speed: -1.6 },
+    ];
+    const len = Math.hypot(width, height) * 1.15;
+
+    projectors.forEach((p, pIdx) => {
+      const col = raveColors[(pIdx + Math.floor(nowSec * 2.2)) % raveColors.length];
+      const rays = p.full360 ? 10 : 6;
+
+      for (let r = 0; r < rays; r += 1) {
+        const sway =
+          Math.sin(nowSec * p.speed + r * 0.7 + pIdx) * 0.45 +
+          Math.cos(nowSec * (p.speed * 0.6) + r) * 0.2;
+        const ang = p.full360
+          ? (r / rays) * Math.PI * 2 + sway
+          : p.baseAng + (r - (rays - 1) * 0.5) * 0.14 + sway;
+
+        const spread = 0.028 + energy * 0.03;
+        const x1 = p.x + Math.cos(ang - spread) * len;
+        const y1 = p.y + Math.sin(ang - spread) * len;
+        const x2 = p.x + Math.cos(ang + spread) * len;
+        const y2 = p.y + Math.sin(ang + spread) * len;
+
+        // Soft volumetric beam cone
+        const coneGrad = ctx.createRadialGradient(p.x, p.y, 8, p.x, p.y, len * 0.85);
+        coneGrad.addColorStop(0, `${col}b3`);
+        coneGrad.addColorStop(0.55, `${col}2e`);
+        coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp bright laser core
+        ctx.strokeStyle = '#ffffff';
+        ctx.globalAlpha = 0.38 + energy * 0.4;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + Math.cos(ang) * len, p.y + Math.sin(ang) * len);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    });
+
+    // 4. Floating glowing bokeh dust particles in the lasers
+    this._updateAndDrawBokeh(ctx, width, height, dt, nowSec);
     ctx.restore();
 
-    // 3. Segmented Person: heavily darkened silhouette + single-color laser rim aura
+    this._drawEqualizer(ctx, width, height, nowSec, bins);
+
+    // 5. Segmented Person: moody club silhouette + dynamic neon laser aura
     if (segmenter && segmenter.hasMask) {
       segmenter.drawPersonLayer(ctx, video, width, height, zoom, sx, sy, {
-        auraColor: laserCol,
-        darkenPerson: 0.74,
+        auraColor: mainCol,
+        darkenPerson: 0.36,
       });
     }
 
-    // 4. Anamorphic lens flare flash when laser sheet sweeps past camera center
-    const centerDist = Math.abs(scanY - height * 0.5) / (height * 0.5);
-    if (centerDist < 0.35) {
-      const intensity = (1 - centerDist / 0.35) * (0.45 + energy * 0.35);
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      const flare = ctx.createRadialGradient(width * 0.5, scanY, 4, width * 0.5, scanY, width * 0.45);
-      flare.addColorStop(0, `rgba(255, 220, 228, ${intensity})`);
-      flare.addColorStop(0.35, `rgba(255, 26, 60, ${intensity * 0.55})`);
-      flare.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = flare;
-      ctx.fillRect(0, 0, width, height);
-      ctx.restore();
-    }
+    // 6. Soft party light wash & beat strobe over the whole scene
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const washAlpha = 0.08 + energy * 0.16 + (Math.sin(nowSec * 14) > 0.92 ? 0.12 : 0);
+    ctx.fillStyle = mainCol;
+    ctx.globalAlpha = washAlpha;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
 
     this._drawCornerScubaCats(ctx, width, height, nowSec, energy);
   }
