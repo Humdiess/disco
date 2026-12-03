@@ -48,8 +48,10 @@ export class EffectsRenderer {
 
     this.hearts = [];
     this.heartSprites = this._buildHeartSprites();
+    this.nextHeartAt = 0;
     this.confetti = [];
     this.bokeh = [];
+    this.smokePuffs = [];
     this.likePulses = [];
     this.musicBannerTimer = 0;
     this.scubaGif = this._loadAnimatedGif('/kicau-mania-scuba-kicau.gif');
@@ -147,7 +149,10 @@ export class EffectsRenderer {
       const hx = (1 - origin.x) * width;
       const hy = origin.y * height;
       this._drawHeartAura(ctx, hx, hy, nowSec);
-      this._spawnHearts(hx, hy, 3);
+      if (nowSec >= this.nextHeartAt) {
+        this._spawnHearts(hx, hy, 1);
+        this.nextHeartAt = nowSec + 0.085;
+      }
     }
     this._updateAndDrawHearts(ctx, dt);
 
@@ -517,24 +522,23 @@ export class EffectsRenderer {
 
   _spawnHearts(x, y, count) {
     for (let i = 0; i < count; i += 1) {
-      const angle = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.9;
-      const speed = 140 + Math.random() * 280;
+      const spreadX = (Math.random() - 0.5) * 70;
       this.hearts.push({
-        x: x + (Math.random() - 0.5) * 34,
-        y: y + (Math.random() - 0.5) * 24,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 45,
-        size: 22 + Math.random() * 34,
-        rot: (Math.random() - 0.5) * 0.5,
-        rotSpeed: (Math.random() - 0.5) * 2.5,
+        x: x + (Math.random() - 0.5) * 32,
+        y: y + (Math.random() - 0.5) * 18,
+        vx: spreadX,
+        vy: -(68 + Math.random() * 65),
+        size: 26 + Math.random() * 28,
+        rot: (Math.random() - 0.5) * 0.35,
+        rotSpeed: (Math.random() - 0.5) * 0.9,
         swayPhase: Math.random() * Math.PI * 2,
         life: 1,
-        decay: 0.44 + Math.random() * 0.42,
+        decay: 0.22 + Math.random() * 0.14,
         spriteIdx: Math.floor(Math.random() * this.heartSprites.length),
       });
     }
-    if (this.hearts.length > 120) {
-      this.hearts.splice(0, this.hearts.length - 120);
+    if (this.hearts.length > 48) {
+      this.hearts.splice(0, this.hearts.length - 48);
     }
   }
 
@@ -546,17 +550,17 @@ export class EffectsRenderer {
         this.hearts.splice(i, 1);
         continue;
       }
-      h.swayPhase += dt * 5;
-      h.x += (h.vx + Math.sin(h.swayPhase) * 38) * dt;
+      h.swayPhase += dt * 2.4;
+      h.x += (h.vx + Math.sin(h.swayPhase) * 22) * dt;
       h.y += h.vy * dt;
-      h.vy -= 55 * dt;
+      h.vy -= 14 * dt; // Gentle upward drift
       h.rot += h.rotSpeed * dt;
 
       const sprite = this.heartSprites[h.spriteIdx];
       ctx.save();
       ctx.translate(h.x, h.y);
       ctx.rotate(h.rot);
-      ctx.globalAlpha = Math.min(1, h.life * 1.25);
+      ctx.globalAlpha = Math.min(1, h.life * 1.15);
       ctx.drawImage(sprite, -h.size * 0.5, -h.size * 0.5, h.size, h.size);
       ctx.restore();
     }
@@ -571,91 +575,87 @@ export class EffectsRenderer {
     ctx.fill();
   }
 
-  /* ---------------- METAL OPTION 2: FLUID FESTIVAL LASER RAVE PARTY ---------------- */
+  /* ---------------- METAL OPTION 2: CROSSING VOLUMETRIC LASERS + CLUB SMOKE ---------------- */
   _renderLaser3D(ctx, width, height, video, segmenter, dt, nowSec, energy, bins, zoom, sx, sy) {
     const raveColors = ['#ff1a4b', '#a855f7', '#00f5d4', '#ff2e93', '#38bdf8'];
-    const mainCol = raveColors[Math.floor(nowSec * 1.8) % raveColors.length];
+    const mainCol = raveColors[Math.floor(nowSec * 1.6) % raveColors.length];
 
     // 1. Dark smoky club atmosphere
     ctx.save();
-    ctx.fillStyle = 'rgba(4, 3, 12, 0.74)';
+    ctx.fillStyle = 'rgba(4, 3, 12, 0.76)';
     ctx.fillRect(0, 0, width, height);
 
     ctx.globalCompositeOperation = 'screen';
 
-    // 2. Drifting smoky haze clouds catching the lights
-    for (let h = 0; h < 4; h += 1) {
-      const hx = width * (0.2 + h * 0.2) + Math.sin(nowSec * (0.4 + h * 0.15) + h) * 60;
-      const hy = height * (0.35 + (h % 2) * 0.3) + Math.cos(nowSec * 0.5 + h) * 35;
-      const hr = Math.max(width, height) * (0.32 + energy * 0.12);
-      const col = raveColors[(h + Math.floor(nowSec * 1.5)) % raveColors.length];
-      const haze = ctx.createRadialGradient(hx, hy, 10, hx, hy, hr);
-      haze.addColorStop(0, `${col}44`);
-      haze.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = haze;
-      ctx.fillRect(0, 0, width, height);
-    }
+    // 2. Drifting club smoke / fog puffs illuminated by party lights
+    this._updateAndDrawSmoke(ctx, width, height, dt, nowSec, raveColors, energy);
 
-    // 3. Multiple organic sweeping laser projectors (many overlapping beams)
-    const projectors = [
-      { x: width * 0.12, y: -10, baseAng: Math.PI * 0.38, speed: 1.5 },
-      { x: width * 0.88, y: -10, baseAng: Math.PI * 0.62, speed: -1.7 },
-      { x: width * 0.5, y: height * 0.44, baseAng: 0, full360: true, speed: 1.1 },
-      { x: -10, y: height * 0.72, baseAng: -0.25, speed: 1.9 },
-      { x: width + 10, y: height * 0.72, baseAng: Math.PI + 0.25, speed: -1.6 },
+    // 3. Crossing volumetric laser cones (wide soft shafts, NO stiff 1px stick lines)
+    const emitters = [
+      { x: -20, y: -20, baseAng: 0.65, speed: 1.35 },
+      { x: width + 20, y: -20, baseAng: Math.PI - 0.65, speed: -1.45 },
+      { x: -20, y: height * 0.65, baseAng: -0.38, speed: 1.7 },
+      { x: width + 20, y: height * 0.65, baseAng: Math.PI + 0.38, speed: -1.6 },
+      { x: width * 0.5, y: -25, baseAng: Math.PI * 0.5, speed: 1.15 },
     ];
-    const len = Math.hypot(width, height) * 1.15;
+    const len = Math.hypot(width, height) * 1.25;
 
-    projectors.forEach((p, pIdx) => {
-      const col = raveColors[(pIdx + Math.floor(nowSec * 2.2)) % raveColors.length];
-      const rays = p.full360 ? 10 : 6;
+    emitters.forEach((em, eIdx) => {
+      const col = raveColors[(eIdx + Math.floor(nowSec * 1.9)) % raveColors.length];
+      const beamCount = 4;
 
-      for (let r = 0; r < rays; r += 1) {
-        const sway =
-          Math.sin(nowSec * p.speed + r * 0.7 + pIdx) * 0.45 +
-          Math.cos(nowSec * (p.speed * 0.6) + r) * 0.2;
-        const ang = p.full360
-          ? (r / rays) * Math.PI * 2 + sway
-          : p.baseAng + (r - (rays - 1) * 0.5) * 0.14 + sway;
+      for (let b = 0; b < beamCount; b += 1) {
+        const wave =
+          Math.sin(nowSec * em.speed + b * 0.9 + eIdx) * 0.42 +
+          Math.cos(nowSec * 0.8 + b * 1.3) * 0.18;
+        const ang = em.baseAng + (b - 1.5) * 0.22 + wave;
 
-        const spread = 0.028 + energy * 0.03;
-        const x1 = p.x + Math.cos(ang - spread) * len;
-        const y1 = p.y + Math.sin(ang - spread) * len;
-        const x2 = p.x + Math.cos(ang + spread) * len;
-        const y2 = p.y + Math.sin(ang + spread) * len;
+        // Wide outer volumetric haze cone
+        const outerSpread = 0.08 + energy * 0.05;
+        const ox1 = em.x + Math.cos(ang - outerSpread) * len;
+        const oy1 = em.y + Math.sin(ang - outerSpread) * len;
+        const ox2 = em.x + Math.cos(ang + outerSpread) * len;
+        const oy2 = em.y + Math.sin(ang + outerSpread) * len;
 
-        // Soft volumetric beam cone
-        const coneGrad = ctx.createRadialGradient(p.x, p.y, 8, p.x, p.y, len * 0.85);
-        coneGrad.addColorStop(0, `${col}b3`);
-        coneGrad.addColorStop(0.55, `${col}2e`);
-        coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = coneGrad;
+        const outerGrad = ctx.createRadialGradient(em.x, em.y, 12, em.x, em.y, len * 0.9);
+        outerGrad.addColorStop(0, `${col}99`);
+        outerGrad.addColorStop(0.45, `${col}36`);
+        outerGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = outerGrad;
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(x1, y1);
-        ctx.lineTo(x2, y2);
+        ctx.moveTo(em.x, em.y);
+        ctx.lineTo(ox1, oy1);
+        ctx.lineTo(ox2, oy2);
         ctx.closePath();
         ctx.fill();
 
-        // Crisp bright laser core
-        ctx.strokeStyle = '#ffffff';
-        ctx.globalAlpha = 0.38 + energy * 0.4;
-        ctx.lineWidth = 1.3;
+        // Bright inner volumetric shaft (replaces ugly 1px line)
+        const innerSpread = 0.018 + energy * 0.012;
+        const ix1 = em.x + Math.cos(ang - innerSpread) * len;
+        const iy1 = em.y + Math.sin(ang - innerSpread) * len;
+        const ix2 = em.x + Math.cos(ang + innerSpread) * len;
+        const iy2 = em.y + Math.sin(ang + innerSpread) * len;
+
+        const innerGrad = ctx.createRadialGradient(em.x, em.y, 6, em.x, em.y, len * 0.78);
+        innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.75)');
+        innerGrad.addColorStop(0.35, `${col}cc`);
+        innerGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = innerGrad;
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x + Math.cos(ang) * len, p.y + Math.sin(ang) * len);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
+        ctx.moveTo(em.x, em.y);
+        ctx.lineTo(ix1, iy1);
+        ctx.lineTo(ix2, iy2);
+        ctx.closePath();
+        ctx.fill();
       }
     });
 
-    // 4. Floating glowing bokeh dust particles in the lasers
     this._updateAndDrawBokeh(ctx, width, height, dt, nowSec);
     ctx.restore();
 
     this._drawEqualizer(ctx, width, height, nowSec, bins);
 
-    // 5. Segmented Person: moody club silhouette + dynamic neon laser aura
+    // 4. Segmented Person: moody club silhouette + dynamic neon laser aura
     if (segmenter && segmenter.hasMask) {
       segmenter.drawPersonLayer(ctx, video, width, height, zoom, sx, sy, {
         auraColor: mainCol,
@@ -663,16 +663,53 @@ export class EffectsRenderer {
       });
     }
 
-    // 6. Soft party light wash & beat strobe over the whole scene
+    // 5. Soft party light wash over the whole scene
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    const washAlpha = 0.08 + energy * 0.16 + (Math.sin(nowSec * 14) > 0.92 ? 0.12 : 0);
+    const washAlpha = 0.08 + energy * 0.14 + (Math.sin(nowSec * 12) > 0.92 ? 0.1 : 0);
     ctx.fillStyle = mainCol;
     ctx.globalAlpha = washAlpha;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
 
     this._drawCornerScubaCats(ctx, width, height, nowSec, energy);
+  }
+
+  _updateAndDrawSmoke(ctx, width, height, dt, nowSec, colors, energy) {
+    while (this.smokePuffs.length < 10) {
+      this.smokePuffs.push({
+        x: Math.random() * width,
+        y: height * (0.45 + Math.random() * 0.52),
+        vx: (Math.random() - 0.5) * 32,
+        vy: -10 - Math.random() * 18,
+        r: Math.max(width, height) * (0.18 + Math.random() * 0.16),
+        colorIdx: Math.floor(Math.random() * colors.length),
+        alpha: 0.12 + Math.random() * 0.12,
+      });
+    }
+
+    for (const s of this.smokePuffs) {
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (s.y < -s.r * 0.4) {
+        s.y = height + s.r * 0.3;
+        s.x = Math.random() * width;
+      }
+      if (s.x < -s.r) s.x = width + s.r;
+      if (s.x > width + s.r) s.x = -s.r;
+
+      const col = colors[(s.colorIdx + Math.floor(nowSec * 0.7)) % colors.length];
+      const grad = ctx.createRadialGradient(s.x, s.y, s.r * 0.1, s.x, s.y, s.r);
+      grad.addColorStop(0, `${col}40`);
+      grad.addColorStop(0.55, 'rgba(180, 190, 220, 0.14)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.globalAlpha = s.alpha + energy * 0.08;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   /* ---------------- METAL OPTION 1: LAYERED DISCO STAGE ---------------- */
