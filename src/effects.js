@@ -52,6 +52,7 @@ export class EffectsRenderer {
     this.confetti = [];
     this.bokeh = [];
     this.smokePuffs = [];
+    this.smokeSprites = this._buildSmokeSprites();
     this.likePulses = [];
     this.musicBannerTimer = 0;
     this.scubaGif = this._loadAnimatedGif('/kicau-mania-scuba-kicau.gif');
@@ -675,16 +676,33 @@ export class EffectsRenderer {
     this._drawCornerScubaCats(ctx, width, height, nowSec, energy);
   }
 
+  _buildSmokeSprites() {
+    return ['#ff2a3c', '#ff5263'].map((col) => {
+      const size = 128;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const g = c.getContext('2d');
+      const grad = g.createRadialGradient(size * 0.5, size * 0.5, 6, size * 0.5, size * 0.5, size * 0.5);
+      grad.addColorStop(0, `${col}55`);
+      grad.addColorStop(0.55, 'rgba(210, 185, 195, 0.16)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, size, size);
+      return c;
+    });
+  }
+
   _updateAndDrawSmoke(ctx, width, height, dt, nowSec, colors, energy) {
-    while (this.smokePuffs.length < 10) {
+    while (this.smokePuffs.length < 7) {
       this.smokePuffs.push({
         x: Math.random() * width,
-        y: height * (0.45 + Math.random() * 0.52),
-        vx: (Math.random() - 0.5) * 32,
-        vy: -10 - Math.random() * 18,
-        r: Math.max(width, height) * (0.18 + Math.random() * 0.16),
-        colorIdx: Math.floor(Math.random() * colors.length),
-        alpha: 0.12 + Math.random() * 0.12,
+        y: height * (0.52 + Math.random() * 0.45),
+        vx: (Math.random() - 0.5) * 28,
+        vy: -10 - Math.random() * 14,
+        r: Math.max(width, height) * (0.2 + Math.random() * 0.14),
+        spriteIdx: Math.floor(Math.random() * this.smokeSprites.length),
+        alpha: 0.28 + Math.random() * 0.18,
       });
     }
 
@@ -698,16 +716,9 @@ export class EffectsRenderer {
       if (s.x < -s.r) s.x = width + s.r;
       if (s.x > width + s.r) s.x = -s.r;
 
-      const col = colors[(s.colorIdx + Math.floor(nowSec * 0.7)) % colors.length];
-      const grad = ctx.createRadialGradient(s.x, s.y, s.r * 0.1, s.x, s.y, s.r);
-      grad.addColorStop(0, `${col}40`);
-      grad.addColorStop(0.55, 'rgba(180, 190, 220, 0.14)');
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = grad;
-      ctx.globalAlpha = s.alpha + energy * 0.08;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fill();
+      const sprite = this.smokeSprites[s.spriteIdx];
+      ctx.globalAlpha = Math.min(0.85, s.alpha + energy * 0.12);
+      ctx.drawImage(sprite, s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
     }
     ctx.globalAlpha = 1;
   }

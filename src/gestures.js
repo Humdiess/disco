@@ -183,7 +183,7 @@ export class GestureTracker {
     });
   }
 
-  detect(video, nowMs) {
+  detect(video, nowMs, minIntervalMs = 75) {
     if (!this.landmarker || video.readyState < 2) {
       return {
         gesture: this.stableGesture,
@@ -193,7 +193,7 @@ export class GestureTracker {
       };
     }
 
-    if (video.currentTime === this.lastVideoTime || nowMs - this.lastDetectMs < 50) {
+    if (video.currentTime === this.lastVideoTime || nowMs - this.lastDetectMs < minIntervalMs) {
       return {
         gesture: this.stableGesture,
         origin: this.lastOrigin,

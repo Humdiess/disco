@@ -39,11 +39,11 @@ export class PersonSegmenter {
   /**
    * Updates internal person mask from the current video frame.
    */
-  update(video, nowMs) {
+  update(video, nowMs, minIntervalMs = 100) {
     if (!this.segmenter || !video || video.readyState < 2) {
       return false;
     }
-    if (video.currentTime === this.lastVideoTime || nowMs - this.lastSegMs < 66) {
+    if (video.currentTime === this.lastVideoTime || nowMs - this.lastSegMs < minIntervalMs) {
       return this.hasMask;
     }
     this.lastVideoTime = video.currentTime;

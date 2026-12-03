@@ -30,6 +30,7 @@ const audioUpload = document.getElementById('audioUpload');
 const audioUploadSide = document.getElementById('audioUploadSide');
 const btnDefaultTrack = document.getElementById('btnDefaultTrack');
 const btnResetMusic = document.getElementById('btnResetMusic');
+const btnToggleLite = document.getElementById('btnToggleLite');
 const btnToggleBoxes = document.getElementById('btnToggleBoxes');
 const modeButtons = document.querySelectorAll('.mode-btn');
 const discoButtons = document.querySelectorAll('.disco-btn');
@@ -61,9 +62,12 @@ const recorder = new VideoRecorder();
 let viewMode = 'coding'; // 'portrait' | 'landscape' | 'coding'
 let discoStyle = 'party'; // 'party' | 'laser'
 let showBoxes = false;
+// Auto-enable Mode Ringan on low-core CPUs (e.g. Celeron N4020 = 2 cores)
+let liteMode = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 8) <= 4;
 let isSeeking = false;
 let simulatedGesture = null;
 let lastFrameMs = performance.now();
+let lastRenderMs = 0;
 let lastHandSeenMs = performance.now();
 let lastPreviewUrl = null;
 
@@ -118,6 +122,20 @@ function updateGuideHighlight(gesture) {
   gestureSub.textContent = info.sub;
 }
 
+function applyCanvasResolution() {
+  if (viewMode === 'portrait') {
+    canvas.width = liteMode ? 360 : 540;
+    canvas.height = liteMode ? 640 : 960;
+    stageFrame.classList.add('ratio-portrait');
+    stageFrame.classList.remove('ratio-landscape');
+  } else {
+    canvas.width = liteMode ? 640 : 960;
+    canvas.height = liteMode ? 360 : 540;
+    stageFrame.classList.remove('ratio-portrait');
+    stageFrame.classList.add('ratio-landscape');
+  }
+}
+
 function setViewMode(nextMode) {
   if (recorder.isRecording) return;
   viewMode = nextMode;
@@ -127,17 +145,19 @@ function setViewMode(nextMode) {
     btn.classList.toggle('active', btn.dataset.mode === nextMode);
   });
 
-  if (nextMode === 'portrait') {
-    canvas.width = 540;
-    canvas.height = 960;
-    stageFrame.classList.add('ratio-portrait');
-    stageFrame.classList.remove('ratio-landscape');
-  } else {
-    canvas.width = 960;
-    canvas.height = 540;
-    stageFrame.classList.remove('ratio-portrait');
-    stageFrame.classList.add('ratio-landscape');
-  }
+  applyCanvasResolution();
+}
+
+function updateLiteButton() {
+  btnToggleLite.setAttribute('aria-pressed', String(liteMode));
+  btnToggleLite.textContent = liteMode ? 'Mode Ringan: ON' : 'Mode Ringan: OFF';
+}
+
+function toggleLiteMode() {
+  if (recorder.isRecording) return;
+  liteMode = !liteMode;
+  updateLiteButton();
+  applyCanvasResolution();
 }
 
 function toggleBoxes() {
@@ -183,10 +203,17 @@ function triggerLikeGesture(origin) {
 }
 
 function runLoop(nowMs) {
-  const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
+  requestAnimationFrame(runLoop);
+
+  // Cap frame rate (~24fps in Mode Ringan, ~30fps normal) to save CPU/GPU on Celeron/low-end
+  const targetInterval = liteMode ? 42 : 33;
+  if (nowMs - lastRenderMs < targetInterval) return;
+  lastRenderMs = nowMs;
+
+  const dt = Math.min(0.08, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
   lastFrameMs = nowMs;
 
-  const detected = tracker.detect(video, nowMs);
+  const detected = tracker.detect(video, nowMs, liteMode ? 120 : 75);
   const activeGesture = simulatedGesture ?? detected.gesture;
   const activeOrigin = simulatedGesture ? { x: 0.5, y: 0.55 } : detected.origin;
 
@@ -198,7 +225,7 @@ function runLoop(nowMs) {
   }
 
   if (activeGesture === GESTURES.METAL) {
-    segmenter.update(video, nowMs);
+    segmenter.update(video, nowMs, liteMode ? 170 : 100);
   }
 
   if (activeGesture === GESTURES.LIKE) {
@@ -232,12 +259,11 @@ function runLoop(nowMs) {
   if (recorder.isRecording) {
     recTimer.textContent = formatTime(recorder.getElapsedSeconds());
   }
-
-  requestAnimationFrame(runLoop);
 }
 
 /* ---------------- UI EVENTS ---------------- */
 btnStartCam.addEventListener('click', startCamera);
+btnToggleLite.addEventListener('click', toggleLiteMode);
 btnToggleBoxes.addEventListener('click', toggleBoxes);
 
 modeButtons.forEach((btn) => {
@@ -338,7 +364,11 @@ window.addEventListener('keydown', (e) => {
 });
 
 async function startRecordingFlow() {
-  await audio.ensureReady();
+  try {
+    await audio.ensureReady();
+  } catch {
+    // Continue even if audio decode fails
+  }
   if (chkCountdown.checked) {
     countdownOverlay.classList.remove('hidden');
     for (let n = 3; n >= 1; n -= 1) {
@@ -349,7 +379,11 @@ async function startRecordingFlow() {
   }
 
   const audioStream = audio.getRecordingAudioStream();
-  recorder.start(canvas, audioStream);
+  const started = recorder.start(canvas, audioStream, liteMode ? 20 : 25);
+  if (!started) {
+    recordHint.textContent = `Gagal rekam: ${recorder.lastError || 'Browser tidak mendukung'}`;
+    return;
+  }
   btnRecord.classList.add('recording');
   recBadge.classList.remove('hidden');
   recordHint.textContent = 'Merekam... Tekan lagi untuk Stop';
@@ -359,15 +393,18 @@ async function stopRecordingFlow() {
   const result = await recorder.stop();
   btnRecord.classList.remove('recording');
   recBadge.classList.add('hidden');
-  recordHint.textContent = 'Tekan untuk Rekam Layar';
 
   if (result) {
+    recordHint.textContent = 'Tekan untuk Rekam Layar';
     if (lastPreviewUrl) URL.revokeObjectURL(lastPreviewUrl);
     lastPreviewUrl = result.url;
     previewVideo.src = result.url;
+    previewVideo.load();
     btnDownload.href = result.url;
     btnDownload.download = `kau-goreskan.${result.ext}`;
     previewModal.classList.remove('hidden');
+  } else {
+    recordHint.textContent = `Video kosong (${recorder.lastError || 'coba rekam lebih dari 1 detik'})`;
   }
 }
 
@@ -385,6 +422,8 @@ btnCloseModal.addEventListener('click', () => {
 });
 
 // Boot
+updateLiteButton();
+applyCanvasResolution();
 updateMusicPlayerUI();
 startCamera();
 requestAnimationFrame(runLoop);
